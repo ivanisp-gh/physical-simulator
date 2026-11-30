@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080d17">
+  <meta name="description" content="ИзоКолба — интерактивная лаборатория газовых процессов.">
+  <title>ИзоКолба — симулятор газовых процессов</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <script type="module" src="assets/home.js"></script>
+</head>
+<body>
+  <header class="top"><div class="shell top-inner"><a class="brand" href="./"><span class="logo" aria-hidden="true"></span>ИзоКолба</a><span class="top-label">Молекулярная физика</span></div></header>
+  <main class="shell home">
+    <div class="intro">
+      <h1>Выберите<br>установку<span>.</span></h1>
+      <p>Симулятор газовых процессов</p>
+    </div>
+    <div class="cards">
+      <a class="card piston" href="piston/">
+        <div class="card-copy">
+          <span class="mode">Изобарный процесс</span>
+          <h2>Поршень</h2>
+          <p>Нагревайте газ и наблюдайте, как меняется его объём.</p>
+          <span class="open">Открыть инструмент <span aria-hidden="true">↗</span></span>
+        </div>
+        <canvas width="460" height="330" data-kind="piston" aria-hidden="true"></canvas>
+      </a>
+      <a class="card vessel" href="vessel/">
+        <div class="card-copy">
+          <span class="mode">Изохорный процесс</span>
+          <h2>Жёсткий сосуд</h2>
+          <p>Меняйте температуру газа и следите за его давлением.</p>
+          <span class="open">Открыть инструмент <span aria-hidden="true">↗</span></span>
+        </div>
+        <canvas width="460" height="330" data-kind="vessel" aria-hidden="true"></canvas>
+      </a>
+    </div>
+  </main>
+</body>
+</html>
