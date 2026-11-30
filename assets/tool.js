@@ -1,11 +1,33 @@
 import { drawApparatus } from './apparatus.js';
 import { drawPlot } from './plot.js';
-import { equilibrium, evolve, format, gases, gasReadings, height, limits, processes } from './physics.js';
+import { equilibrium, evolve, format, gases, gasReadings, height, isothermalHeat, limits, processes } from './physics.js';
 
 const kind = document.body.dataset.kind;
+const instruments = {
+  piston: {
+    process: 'isobaric',
+    fields: ['diameter', 'pressure', 'temperature'],
+    accent: '#68f0fa',
+    help: 'Давление постоянно. При изменении температуры поршень перемещается.',
+  },
+  vessel: {
+    process: 'isochoric',
+    fields: ['volume', 'temperature'],
+    accent: '#c4a4ff',
+    help: 'Объём сосуда постоянен. При изменении температуры меняется давление.',
+  },
+  chamber: {
+    process: 'isothermal',
+    fields: ['pressure', 'temperature'],
+    accent: '#91ffc7',
+    help: 'Ползунок задаёт внешнее давление. Стенка без трения смещается до равновесия, а термостат удерживает газ при заданной температуре. Каждая точка показывает равновесное состояние при медленном изменении давления.',
+  },
+};
+const instrument = instruments[kind];
+const process = processes[instrument.process];
+const range = limits[process.input];
 const piston = kind === 'piston';
-const modes = piston ? ['isobaric', 'isochoric', 'isothermal'] : ['isochoric'];
-const accent = piston ? '#68f0fa' : '#c4a4ff';
+const chamber = kind === 'chamber';
 const settings = { temperature: 300, pressure: 100, diameter: 40, volume: 25 };
 const mixture = [{ id: 0, amount: .5 }, { id: 1, amount: .5 }];
 const labels = { temperature: 'Температура', pressure: 'Внешнее давление', diameter: 'Диаметр поршня', volume: 'Объём сосуда' };
@@ -24,9 +46,8 @@ app.innerHTML = `
     <a class="jump" href="#settings">Настроить опыт ↓</a></div>
   <section id="installation" class="panel installation" aria-labelledby="process-label">
     <div class="process-bar">
-      <label id="process-label" for="process">Изопроцесс</label>
-      <select id="process">${modes.map(key => `<option value="${key}">${processes[key].name}</option>`).join('')}</select>
-      <span class="formula" id="formula"></span>
+      <span class="process-name" id="process-label">${process.name} процесс</span>
+      <span class="formula">${process.formula}</span>
     </div>
     <div class="stage">
       <canvas id="apparatus" width="460" height="330" aria-hidden="true"></canvas>
@@ -41,6 +62,7 @@ app.innerHTML = `
       <label for="drive" id="drive-label"></label><output id="drive-value" for="drive"></output>
       <input type="range" id="drive" disabled>
       <p id="process-help"></p>
+      ${chamber ? '<p id="heat" class="heat"></p>' : ''}
     </div>
   </section>
   <section id="graph" class="panel graph" aria-labelledby="plot-title">
@@ -52,7 +74,7 @@ app.innerHTML = `
     <h2 id="settings-title">Параметры опыта</h2>
     <form id="setup">
       <fieldset id="setup-fields"><legend>Начальные условия</legend>
-        <div class="fields">${(piston ? ['diameter', 'pressure', 'temperature'] : ['volume', 'temperature']).map(control).join('')}</div>
+        <div class="fields">${instrument.fields.map(control).join('')}</div>
         <div class="mixture-head"><h3>Состав смеси</h3><span>Количество, моль</span></div>
         <div id="mixture"></div>
         <button class="secondary" id="add" type="button">＋ Добавить газ</button>
@@ -76,7 +98,6 @@ app.innerHTML = `
   </nav>`;
 
 const $ = id => document.getElementById(id);
-const processSelect = $('process');
 const drive = $('drive');
 const setup = $('setup');
 const setupFields = $('setup-fields');
@@ -117,6 +138,7 @@ function drawScene(time = 0) {
   const relativeHeight = piston ? height(state) / 22 : 1;
   drawApparatus(context, kind, {
     fill: .19 + .72 * relativeHeight / (.65 + relativeHeight),
+    chamberRatio: chamber ? limits.pressure.min / state.pressure : undefined,
     widthScale: (state.diameter - limits.diameter.min) / (limits.diameter.max - limits.diameter.min),
     scale: .59 + .48 * Math.cbrt(state.volume / 100),
     colors: particleColors,
@@ -145,15 +167,10 @@ function syncAnimation() {
 }
 
 function renderPlot() {
-  const key = processSelect.value;
-  drawPlot(plot, initial, state, key, processes[key], accent);
+  drawPlot(plot, initial, state, instrument.process, process, instrument.accent);
 }
 
 function render() {
-  const key = processSelect.value;
-  const process = processes[key];
-  const range = limits[process.input];
-  $('formula').textContent = process.formula;
   $('plot-title').textContent = process.title;
   drive.min = range.min;
   drive.max = range.max;
@@ -161,16 +178,21 @@ function render() {
   drive.value = state[process.input];
   $('drive-label').textContent = labels[process.input];
   $('drive-value').textContent = `${format(state[process.input])} ${range.unit}`;
-  const explanation = {
-    isobaric: 'Давление постоянно. При изменении температуры поршень перемещается.',
-    isochoric: piston ? 'Поршень зафиксирован. Температура меняет давление при постоянном объёме.' : 'Объём сосуда постоянен. При изменении температуры меняется давление.',
-    isothermal: 'Температура постоянна. Внешнее давление меняет объём газа.',
-  };
-  $('process-help').textContent = running ? explanation[key] : 'Задайте начальные условия и нажмите «Начать процесс».';
+  $('process-help').textContent = running
+    ? instrument.help
+    : 'Задайте начальные условия и нажмите «Начать процесс».';
+  if (chamber) {
+    const heat = isothermalHeat(initial, state);
+    $('heat').textContent = heat === 0
+      ? 'Термостат · теплообмен от начала опыта: 0 Дж'
+      : `Термостат · ${heat > 0 ? 'газ получил' : 'газ отдал'} ${format(Math.abs(heat))} Дж от начала опыта`;
+  }
   for (const [name, element] of reads) {
     element.textContent = `${format(state[name], state[name] < 1 ? 2 : 1)} ${limits[name].unit}`;
   }
-  $('annotation').textContent = piston ? `Высота газа · ${format(height(state), 2)} см` : `Объём сосуда · ${format(state.volume)} л`;
+  $('annotation').textContent = piston
+    ? `Высота газа · ${format(height(state), 2)} см`
+    : `${chamber ? 'Объём газа' : 'Объём сосуда'} · ${format(state.volume, state.volume < 1 ? 2 : 1)} л`;
   $('points').textContent = `Начало (${format(initial[process.x], 2)}; ${format(initial[process.y], 2)}) · Сейчас (${format(state[process.x], 2)}; ${format(state[process.y], 2)})`;
   $('gas-results').innerHTML = mixture.map(gas => {
     const { name, symbol, color } = gases[gas.id];
@@ -229,7 +251,6 @@ setup.addEventListener('submit', event => {
   event.preventDefault();
   running = true;
   setupFields.disabled = true;
-  processSelect.disabled = true;
   drive.disabled = false;
   $('start').hidden = true;
   $('reset').hidden = false;
@@ -241,7 +262,6 @@ setup.addEventListener('submit', event => {
 $('reset').addEventListener('click', () => {
   running = false;
   setupFields.disabled = false;
-  processSelect.disabled = false;
   drive.disabled = true;
   $('start').hidden = false;
   $('reset').hidden = true;
@@ -250,9 +270,8 @@ $('reset').addEventListener('click', () => {
   $('start').focus();
 });
 
-processSelect.addEventListener('change', prepare);
 drive.addEventListener('input', () => {
-  state = evolve(initial, processSelect.value, drive.valueAsNumber);
+  state = evolve(initial, instrument.process, drive.valueAsNumber);
   render();
 });
 

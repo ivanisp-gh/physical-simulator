@@ -42,6 +42,11 @@ export function evolve(initial, process, value) {
   }
 }
 
+// Heat added to an ideal gas along a reversible isotherm (joules).
+export function isothermalHeat(initial, state) {
+  return initial.n * R * initial.temperature * Math.log(state.volume / initial.volume);
+}
+
 export function gasReadings(state, gas) {
   return {
     pressure: gas.amount * R * state.temperature / state.volume,

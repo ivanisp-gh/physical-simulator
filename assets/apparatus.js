@@ -145,18 +145,90 @@ function drawVessel(ctx, { scale, colors, time }) {
   ctx.restore();
 }
 
-export function drawApparatus(ctx, kind, { fill = .58, scale = 1, widthScale = .6, colors, time = 0 }) {
+function drawChamber(ctx, { chamberRatio, colors, time }) {
+  const left = 55;
+  const top = 112;
+  const chamberHeight = 106;
+  const end = 359;
+  const length = (end - left) * chamberRatio;
+  const wall = left + length;
+  const edge = '#91ffc7';
+  const glass = ctx.createLinearGradient(0, top, 0, top + chamberHeight);
+  glass.addColorStop(0, '#80e9bd38');
+  glass.addColorStop(.35, '#1738308b');
+  glass.addColorStop(1, '#4fd09d48');
+
+  // The thermal jacket surrounds the cylinder. The actuator stays outside the gas.
+  ctx.fillStyle = '#14352d';
+  ctx.fillRect(left - 12, top - 24, end - left + 27, chamberHeight + 48);
+  ctx.strokeStyle = '#3f896e';
+  ctx.strokeRect(left - 12, top - 24, end - left + 27, chamberHeight + 48);
+  for (const y of [top - 15, top + chamberHeight + 15]) {
+    ctx.fillStyle = '#79e5b56c';
+    for (let x = left; x <= end; x += 12) ctx.fillRect(x, y - 1, 6, 2);
+  }
+  ctx.fillStyle = '#0b1b22';
+  ctx.fillRect(left, top, end - left, chamberHeight);
+  ctx.fillStyle = glass;
+  ctx.fillRect(left, top, length, chamberHeight);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(left + 1, top + 1, length - 1, chamberHeight - 2);
+  ctx.clip();
+  particles(ctx, colors, time, left + 5, top + 10, length - 10, chamberHeight - 20);
+  ctx.restore();
+
+  const centerY = top + chamberHeight / 2;
+  ctx.fillStyle = '#547c7e';
+  ctx.fillRect(wall, centerY - 6, end + 16 - wall, 12);
+  ctx.fillStyle = '#9bb9ba';
+  ctx.fillRect(wall, centerY - 6, end + 16 - wall, 2);
+  ctx.fillStyle = metal(ctx, wall, 9);
+  ctx.fillRect(wall, top, 9, chamberHeight);
+  ctx.fillStyle = edge;
+  ctx.fillRect(wall, top, 1.5, chamberHeight);
+
+  ctx.strokeStyle = '#99d8c6';
+  ctx.strokeRect(left, top, end + 10 - left, chamberHeight);
+  ctx.fillStyle = metal(ctx, left - 6, 7);
+  ctx.fillRect(left - 6, top, 7, chamberHeight);
+  polygon(ctx, [[381, centerY], [392, centerY - 5], [392, centerY - 1.5],
+    [415, centerY - 1.5], [415, centerY + 1.5], [392, centerY + 1.5],
+    [392, centerY + 5]], edge);
+
+  ctx.strokeStyle = '#4e8c75';
+  ctx.beginPath();
+  ctx.moveTo(left, 270);
+  ctx.lineTo(end, 270);
+  for (let i = 0; i <= 15; i++) {
+    const x = left + (end - left) * i / 15;
+    ctx.moveTo(x, 270);
+    ctx.lineTo(x, i % 5 === 0 ? 280 : 275);
+  }
+  ctx.stroke();
+  polygon(ctx, [[wall, 269], [wall - 5, 259], [wall + 5, 259]], edge);
+}
+
+const palettes = {
+  piston: ['#24536688', '#42cfff27'],
+  vessel: ['#55419180', '#ac75ff29'],
+  chamber: ['#28614d80', '#76ffc329'],
+};
+
+const renderers = { piston: drawPiston, vessel: drawVessel, chamber: drawChamber };
+
+export function drawApparatus(ctx, kind, { fill = .58, scale = 1, widthScale = .6, chamberRatio = .62, colors, time = 0 }) {
   ctx.clearRect(0, 0, W, H);
   ctx.lineWidth = 1;
   const halo = ctx.createRadialGradient(230, 185, 12, 230, 185, 175);
-  halo.addColorStop(0, kind === 'piston' ? '#24536688' : '#55419180');
+  const [glow, grid] = palettes[kind];
+  halo.addColorStop(0, glow);
   halo.addColorStop(1, '#080d1700');
   ctx.fillStyle = halo;
   ctx.fillRect(0, 0, W, H);
   for (const [rx, ry] of [[142, 30], [163, 40], [188, 51]]) {
-    ellipse(ctx, 230, 274, rx, ry, null, kind === 'piston' ? '#42cfff27' : '#ac75ff29');
+    ellipse(ctx, 230, 274, rx, ry, null, grid);
   }
-  const options = { fill, scale, widthScale, colors, time };
-  if (kind === 'piston') drawPiston(ctx, options);
-  else drawVessel(ctx, options);
+  renderers[kind](ctx, { fill, scale, widthScale, chamberRatio, colors, time });
 }
