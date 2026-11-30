@@ -1,13 +1,15 @@
 import { evolve, format, limits } from './physics.js';
 
-export function drawPlot(canvas, initial, state, key, process, accent) {
+export function drawPlot(canvas, initial, state, key, process, accent, comparison) {
   const range = limits[process.input];
   const samples = Array.from({ length: 61 }, (_, i) =>
     evolve(initial, key, range.min + (range.max - range.min) * i / 60));
   const xMin = Math.min(samples[0][process.x], samples.at(-1)[process.x]);
   const xMax = Math.max(samples[0][process.x], samples.at(-1)[process.x]);
-  const yMin = Math.min(samples[0][process.y], samples.at(-1)[process.y]);
-  const yMax = Math.max(samples[0][process.y], samples.at(-1)[process.y]);
+  const guide = comparison && [range.min, range.max].map(value => evolve(comparison, key, value));
+  const verticalBounds = [samples[0], samples.at(-1), ...(guide || [])].map(point => point[process.y]);
+  const yMin = Math.min(...verticalBounds);
+  const yMax = Math.max(...verticalBounds);
   const width = Math.max(canvas.clientWidth, 240);
   const ratio = Math.min(devicePixelRatio || 1, 2);
   const height = Math.max(canvas.clientHeight, 200);
@@ -45,15 +47,22 @@ export function drawPlot(canvas, initial, state, key, process, accent) {
   ctx.fillText(process.xLabel, right, height - 4);
   ctx.textAlign = 'left';
   ctx.fillText(process.yLabel, left, 15);
-  ctx.beginPath();
-  samples.forEach((sample, index) => {
-    const p = [x(sample[process.x]), y(sample[process.y])];
-    if (index === 0) ctx.moveTo(...p);
-    else ctx.lineTo(...p);
-  });
+  function trace(points, color) {
+    ctx.beginPath();
+    ctx.moveTo(x(points[0][process.x]), y(points[0][process.y]));
+    for (const point of points.slice(1)) ctx.lineTo(x(point[process.x]), y(point[process.y]));
+    ctx.strokeStyle = color;
+    ctx.stroke();
+  }
+
+  if (guide) {
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 4]);
+    trace(guide, '#a6b5c9');
+    ctx.setLineDash([]);
+  }
   ctx.lineWidth = 2;
-  ctx.strokeStyle = accent;
-  ctx.stroke();
+  trace(samples, accent);
   for (const [point, color] of [[initial, '#121c2c'], [state, accent]]) {
     ctx.beginPath();
     ctx.arc(x(point[process.x]), y(point[process.y]), 4.5, 0, 2 * Math.PI);

@@ -1,22 +1,99 @@
 import { drawApparatus } from './apparatus.js';
 import { drawPlot } from './plot.js';
-import { equilibrium, evolve, format, gases, gasReadings, height, limits, processes } from './physics.js';
+import { equilibrium, evolve, format, gases, gasReadings, height, isothermalHeat, limits, linkedQuantities, processes } from './physics.js';
 
 const kind = document.body.dataset.kind;
+const instruments = {
+  piston: {
+    process: 'isobaric',
+    fields: ['diameter', 'pressure', 'temperature'],
+    accent: '#68f0fa',
+    help: 'Давление постоянно. Температура, объём и высота столба газа меняются вместе.',
+  },
+  vessel: {
+    process: 'isochoric',
+    fields: ['temperature'],
+    accent: '#c4a4ff',
+    help: 'На выбранной изохоре температура и давление меняются вместе.',
+  },
+  chamber: {
+    process: 'isothermal',
+    fields: ['pressure', 'temperature'],
+    accent: '#91ffc7',
+    help: 'Стенка без трения смещается до равновесия, а термостат удерживает газ при заданной температуре. Каждая точка показывает равновесное состояние при медленном изменении давления.',
+  },
+};
+const instrument = instruments[kind];
+const process = processes[instrument.process];
+const range = limits[process.input];
 const piston = kind === 'piston';
-const modes = piston ? ['isobaric', 'isochoric', 'isothermal'] : ['isochoric'];
-const accent = piston ? '#68f0fa' : '#c4a4ff';
+const chamber = kind === 'chamber';
+const vessel = kind === 'vessel';
 const settings = { temperature: 300, pressure: 100, diameter: 40, volume: 25 };
 const mixture = [{ id: 0, amount: .5 }, { id: 1, amount: .5 }];
 const labels = { temperature: 'Температура', pressure: 'Внешнее давление', diameter: 'Диаметр поршня', volume: 'Объём сосуда' };
+const linkedLabels = {
+  volume: 'Объём газа',
+  height: 'Высота столба газа',
+  pressure: 'Давление газа',
+  heat: 'Теплота, полученная газом',
+};
+const linkedUnits = { height: 'см', heat: 'Дж' };
+const entryDigits = 2;
+const entryFormatter = new Intl.NumberFormat('ru', {
+  useGrouping: false,
+  minimumFractionDigits: entryDigits,
+  maximumFractionDigits: entryDigits,
+});
+const [mainQuantity, ...extraQuantities] = linkedQuantities[instrument.process].map(control => ({
+  ...control,
+  id: `drive-${control.key}`,
+  label: linkedLabels[control.key],
+  unit: limits[control.key]?.unit ?? linkedUnits[control.key],
+}));
+const activeControls = [
+  mainQuantity,
+  {
+    id: 'drive',
+    label: labels[process.input],
+    unit: range.unit,
+    read: state => state[process.input],
+    toInput: (_, value) => value,
+  },
+  ...extraQuantities,
+];
 const app = document.querySelector('#app');
 const title = app.querySelector('h1').textContent;
 
+function sliderAttributes({ min, max, step }) {
+  return `min="${min}" max="${max}" step="${step}"`;
+}
+
 function control(key) {
-  const { min, max, step, unit } = limits[key];
-  return `<label class="field">${labels[key]}<span class="number">
-    <input type="number" name="${key}" min="${min}" max="${max}" step="${step}" value="${settings[key]}" required>
-    <span>${unit}</span></span></label>`;
+  const bounds = sliderAttributes(limits[key]);
+  const slider = key === process.input ? '' : `
+    <input type="range" data-setting="${key}" aria-label="${labels[key]}" ${bounds} value="${settings[key]}" ${key === 'volume' ? 'aria-describedby="volume-help"' : ''}>`;
+  return `<div class="field">
+    <label for="setup-${key}">${labels[key]}</label>
+    <span class="number">
+      <input type="number" id="setup-${key}" name="${key}" ${bounds} value="${settings[key]}" required>
+      <span>${limits[key].unit}</span>
+    </span>
+    ${slider}
+  </div>`;
+}
+
+function processSlider({ id, label, unit }) {
+  return `<div class="linked-slider">
+    <label id="${id}-label" for="${id}-value">${label}</label>
+    <span class="number linked-value">
+      <input type="text" id="${id}-value" inputmode="decimal" autocomplete="off" spellcheck="false"
+        aria-describedby="${id}-unit ${id}-error">
+      <span id="${id}-unit">${unit}</span>
+    </span>
+    <input type="range" id="${id}" step="any" aria-labelledby="${id}-label">
+    <p class="entry-error" id="${id}-error" role="status" hidden></p>
+  </div>`;
 }
 
 app.innerHTML = `
@@ -24,45 +101,57 @@ app.innerHTML = `
     <a class="jump" href="#settings">Настроить опыт ↓</a></div>
   <section id="installation" class="panel installation" aria-labelledby="process-label">
     <div class="process-bar">
-      <label id="process-label" for="process">Изопроцесс</label>
-      <select id="process">${modes.map(key => `<option value="${key}">${processes[key].name}</option>`).join('')}</select>
-      <span class="formula" id="formula"></span>
+      <span class="process-name" id="process-label">${process.name} процесс</span>
+      <span class="formula">${process.formula}</span>
     </div>
-    <div class="stage">
-      <canvas id="apparatus" width="460" height="330" aria-hidden="true"></canvas>
-      <span class="annotation" id="annotation"></span>
-    </div>
-    <dl class="readings">
-      <div><dt>Давление</dt><dd id="pressure"></dd></div>
-      <div><dt>Температура</dt><dd id="temperature"></dd></div>
-      <div><dt>Объём</dt><dd id="volume"></dd></div>
-    </dl>
-    <div class="drive">
-      <label for="drive" id="drive-label"></label><output id="drive-value" for="drive"></output>
-      <input type="range" id="drive" disabled>
-      <p id="process-help"></p>
+    <div class="experiment">
+      <div class="visualization">
+        <div class="stage">
+          <canvas id="apparatus" width="460" height="330" aria-hidden="true"></canvas>
+          <span class="annotation" id="annotation"></span>
+        </div>
+        <dl class="readings">
+          <div><dt>Давление</dt><dd id="pressure"></dd></div>
+          <div><dt>Температура</dt><dd id="temperature"></dd></div>
+          <div><dt>Объём</dt><dd id="volume"></dd></div>
+        </dl>
+      </div>
+      <div id="settings" class="settings">
+        <h2>Параметры опыта</h2>
+        <div class="drive">
+          ${activeControls.map(processSlider).join('')}
+          <p>${instrument.help}</p>
+          ${chamber ? '<p id="heat" class="heat"></p>' : ''}
+          <p id="quick-start">Опыт начнётся при первом изменении связанной величины.</p>
+        </div>
+        <form id="setup">
+          ${vessel ? `<div class="volume-control">
+            ${control('volume')}
+            <p id="volume-help">Изменение объёма выбирает новую изохору при текущей температуре.</p>
+          </div>` : ''}
+          <fieldset id="setup-fields"><legend>Начальные условия</legend>
+            <div class="fields">${instrument.fields.map(control).join('')}</div>
+            <details class="mixture-options">
+              <summary>Состав смеси</summary>
+              <p class="mixture-units">Количество, моль</p>
+              <div id="mixture"></div>
+              <button class="secondary" id="add" type="button">＋ Добавить газ</button>
+            </details>
+          </fieldset>
+          <div class="actions">
+            <button class="primary" id="start" type="submit">Начать процесс</button>
+            <button class="secondary" id="reset" type="button" hidden>Вернуться к настройке</button>
+            <span id="run-status" role="status" class="visually-hidden"></span>
+          </div>
+        </form>
+      </div>
     </div>
   </section>
   <section id="graph" class="panel graph" aria-labelledby="plot-title">
-    <h2 id="plot-title"></h2>
+    <h2 id="plot-title">${process.title}</h2>
     <canvas id="plot" role="img" aria-labelledby="plot-title points"></canvas>
     <p class="points" id="points"></p>
-  </section>
-  <section id="settings" class="panel settings" aria-labelledby="settings-title">
-    <h2 id="settings-title">Параметры опыта</h2>
-    <form id="setup">
-      <fieldset id="setup-fields"><legend>Начальные условия</legend>
-        <div class="fields">${(piston ? ['diameter', 'pressure', 'temperature'] : ['volume', 'temperature']).map(control).join('')}</div>
-        <div class="mixture-head"><h3>Состав смеси</h3><span>Количество, моль</span></div>
-        <div id="mixture"></div>
-        <button class="secondary" id="add" type="button">＋ Добавить газ</button>
-      </fieldset>
-      <div class="actions">
-        <button class="primary" id="start" type="submit">Начать процесс</button>
-        <button class="secondary" id="reset" type="button" hidden>Вернуться к настройке</button>
-        <span id="run-status" role="status"></span>
-      </div>
-    </form>
+    ${vessel ? '<p class="points" id="comparison" hidden></p>' : ''}
   </section>
   <section class="panel results" aria-labelledby="gas-title">
     <h2 id="gas-title">Параметры газов</h2>
@@ -76,8 +165,14 @@ app.innerHTML = `
   </nav>`;
 
 const $ = id => document.getElementById(id);
-const processSelect = $('process');
 const drive = $('drive');
+const sliders = activeControls.map(control => ({
+  ...control,
+  input: $(control.id),
+  entry: $(`${control.id}-value`),
+  error: $(`${control.id}-error`),
+}));
+const quickStart = $('quick-start');
 const setup = $('setup');
 const setupFields = $('setup-fields');
 const mixtureFields = $('mixture');
@@ -86,6 +181,7 @@ const apparatus = $('apparatus');
 const context = apparatus.getContext('2d');
 const reads = ['pressure', 'temperature', 'volume'].map(key => [key, $(key)]);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let reference;
 let initial;
 let state;
 let particleColors;
@@ -103,6 +199,7 @@ function renderMixture() {
         `<option value="${id}" ${id === gas.id ? 'selected' : ''} ${id !== gas.id && mixture.some(other => other.id === id) ? 'disabled' : ''}>${entry.name} · ${entry.symbol}</option>`).join('')}</select>
       <input type="number" data-row="${index}" aria-label="Количество газа ${index + 1}, моль" value="${gas.amount}" min="0.01" max="10" step="0.01" required>
       <button type="button" class="secondary remove" data-row="${index}" aria-label="Удалить газ ${index + 1}" ${mixture.length === 1 ? 'disabled' : ''}>×</button>
+      <input type="range" data-row="${index}" aria-label="Количество: ${gases[gas.id].name}, моль" value="${gas.amount}" min="0.01" max="10" step="0.01">
     </div>`).join('');
   $('add').disabled = mixture.length === gases.length;
   updateParticleColors();
@@ -117,6 +214,7 @@ function drawScene(time = 0) {
   const relativeHeight = piston ? height(state) / 22 : 1;
   drawApparatus(context, kind, {
     fill: .19 + .72 * relativeHeight / (.65 + relativeHeight),
+    chamberRatio: chamber ? limits.pressure.min / state.pressure : undefined,
     widthScale: (state.diameter - limits.diameter.min) / (limits.diameter.max - limits.diameter.min),
     scale: .59 + .48 * Math.cbrt(state.volume / 100),
     colors: particleColors,
@@ -145,38 +243,62 @@ function syncAnimation() {
 }
 
 function renderPlot() {
-  const key = processSelect.value;
-  drawPlot(plot, initial, state, key, processes[key], accent);
+  const comparison = reference && reference.volume !== initial.volume ? reference : undefined;
+  drawPlot(plot, initial, state, instrument.process, process, instrument.accent, comparison);
+  if (vessel) {
+    $('comparison').hidden = !comparison;
+    if (comparison) $('comparison').textContent = `Пунктир — исходный объём: ${format(comparison.volume)} л`;
+  }
+}
+
+function renderProcessControls() {
+  const lower = evolve(initial, instrument.process, range.min);
+  const upper = evolve(initial, instrument.process, range.max);
+  for (const slider of sliders) {
+    const a = slider.read(lower, initial);
+    const b = slider.read(upper, initial);
+    slider.input.min = Math.min(a, b);
+    slider.input.max = Math.max(a, b);
+    const value = slider.read(state, initial);
+    slider.input.value = value;
+    const text = `${formatEntry(value)} ${slider.unit}`;
+    slider.entry.value = formatEntry(value);
+    setEntryError(slider, '');
+    slider.input.setAttribute('aria-valuetext', text);
+  }
+}
+
+function formatEntry(value) {
+  return entryFormatter.format(value === 0 ? 0 : value);
+}
+
+function setEntryError({ entry, error }, message) {
+  if (message) entry.setAttribute('aria-invalid', 'true');
+  else entry.removeAttribute('aria-invalid');
+  error.textContent = message;
+  error.hidden = !message;
 }
 
 function render() {
-  const key = processSelect.value;
-  const process = processes[key];
-  const range = limits[process.input];
-  $('formula').textContent = process.formula;
-  $('plot-title').textContent = process.title;
-  drive.min = range.min;
-  drive.max = range.max;
-  drive.step = range.step;
-  drive.value = state[process.input];
-  $('drive-label').textContent = labels[process.input];
-  $('drive-value').textContent = `${format(state[process.input])} ${range.unit}`;
-  const explanation = {
-    isobaric: 'Давление постоянно. При изменении температуры поршень перемещается.',
-    isochoric: piston ? 'Поршень зафиксирован. Температура меняет давление при постоянном объёме.' : 'Объём сосуда постоянен. При изменении температуры меняется давление.',
-    isothermal: 'Температура постоянна. Внешнее давление меняет объём газа.',
-  };
-  $('process-help').textContent = running ? explanation[key] : 'Задайте начальные условия и нажмите «Начать процесс».';
-  for (const [name, element] of reads) {
-    element.textContent = `${format(state[name], state[name] < 1 ? 2 : 1)} ${limits[name].unit}`;
+  renderProcessControls();
+  if (chamber) {
+    const heat = isothermalHeat(initial, state);
+    $('heat').textContent = heat === 0
+      ? 'Термостат · теплообмен от начала опыта: 0 Дж'
+      : `Термостат · ${heat > 0 ? 'газ получил' : 'газ отдал'} ${format(Math.abs(heat))} Дж от начала опыта`;
   }
-  $('annotation').textContent = piston ? `Высота газа · ${format(height(state), 2)} см` : `Объём сосуда · ${format(state.volume)} л`;
-  $('points').textContent = `Начало (${format(initial[process.x], 2)}; ${format(initial[process.y], 2)}) · Сейчас (${format(state[process.x], 2)}; ${format(state[process.y], 2)})`;
+  for (const [name, element] of reads) {
+    element.textContent = `${format(state[name])} ${limits[name].unit}`;
+  }
+  $('annotation').textContent = piston
+    ? `Высота газа · ${format(height(state))} см`
+    : `${chamber ? 'Объём газа' : 'Объём сосуда'} · ${format(state.volume)} л`;
+  $('points').textContent = `Начало (${format(initial[process.x])}; ${format(initial[process.y])}) · Сейчас (${format(state[process.x])}; ${format(state[process.y])})`;
   $('gas-results').innerHTML = mixture.map(gas => {
     const { name, symbol, color } = gases[gas.id];
     const result = gasReadings(state, gas);
     return `<tr><th scope="row"><span class="dot" style="--gas:${color}"></span>${name} (${symbol})</th>
-      <td>${format(result.pressure, 2)}</td><td>${format(result.speed, 0)}</td></tr>`;
+      <td>${format(result.pressure)}</td><td>${format(result.speed)}</td></tr>`;
   }).join('');
   drawScene(animationTime);
   renderPlot();
@@ -188,12 +310,34 @@ function prepare() {
   render();
 }
 
+function syncField(key, value, source) {
+  for (const control of [setup.elements.namedItem(key), setup.querySelector(`[data-setting="${key}"]`)]) {
+    if (control && control !== source) control.value = value;
+  }
+}
+
 setup.addEventListener('input', event => {
   const input = event.target;
-  if (input.type !== 'number' || !input.validity.valid) return;
-  if (input.name) settings[input.name] = input.valueAsNumber;
-  else {
-    mixture[Number(input.dataset.row)].amount = input.valueAsNumber;
+  if (!input.matches('input[type="number"], input[type="range"]') || !input.validity.valid) return;
+  const value = input.valueAsNumber;
+  const key = input.dataset.setting || input.name;
+  if (key) {
+    settings[key] = value;
+    syncField(key, value, input);
+    if (vessel && key === 'volume') {
+      if (value === state.volume) return;
+      reference ??= initial;
+      const temperature = state.temperature;
+      initial = equilibrium(kind, settings, mixture);
+      state = evolve(initial, instrument.process, temperature);
+      render();
+      return;
+    }
+  } else {
+    reference = undefined;
+    mixture[Number(input.dataset.row)].amount = value;
+    const pairedType = input.type === 'number' ? 'range' : 'number';
+    input.closest('.gas-row').querySelector(`input[type="${pairedType}"]`).value = value;
     updateParticleColors();
   }
   prepare();
@@ -211,6 +355,7 @@ mixtureFields.addEventListener('change', event => {
 mixtureFields.addEventListener('click', event => {
   if (!event.target.matches('.remove')) return;
   const index = Number(event.target.dataset.row);
+  reference = undefined;
   mixture.splice(index, 1);
   renderMixture();
   mixtureFields.querySelectorAll('select')[Math.min(index, mixture.length - 1)].focus();
@@ -219,42 +364,99 @@ mixtureFields.addEventListener('click', event => {
 
 $('add').addEventListener('click', () => {
   const id = gases.findIndex((_, index) => !mixture.some(gas => gas.id === index));
+  reference = undefined;
   mixture.push({ id, amount: .5 });
   renderMixture();
   mixtureFields.querySelector('.gas-row:last-child select').focus();
   prepare();
 });
 
-setup.addEventListener('submit', event => {
-  event.preventDefault();
+setup.addEventListener('invalid', event => {
+  const details = event.target.closest('details');
+  if (details) details.open = true;
+}, true);
+
+function startProcess() {
   running = true;
   setupFields.disabled = true;
-  processSelect.disabled = true;
-  drive.disabled = false;
+  setupFields.hidden = true;
+  quickStart.hidden = true;
   $('start').hidden = true;
   $('reset').hidden = false;
-  $('run-status').textContent = 'Начальные условия зафиксированы';
-  prepare();
+  $('run-status').textContent = vessel ? 'Состав и начальная температура зафиксированы' : 'Начальные условия зафиксированы';
+  reference = vessel ? initial : undefined;
+}
+
+setup.addEventListener('submit', event => {
+  event.preventDefault();
+  if (running) return;
+  startProcess();
+  render();
   drive.focus();
 });
 
 $('reset').addEventListener('click', () => {
   running = false;
+  reference = undefined;
   setupFields.disabled = false;
-  processSelect.disabled = false;
-  drive.disabled = true;
+  setupFields.hidden = false;
+  quickStart.hidden = false;
   $('start').hidden = false;
   $('reset').hidden = true;
   $('run-status').textContent = 'Можно изменить начальные условия';
   prepare();
-  $('start').focus();
+  setupFields.querySelector('input').focus();
 });
 
-processSelect.addEventListener('change', prepare);
-drive.addEventListener('input', () => {
-  state = evolve(initial, processSelect.value, drive.valueAsNumber);
+function applyProcessValue(slider, value) {
+  if (!running) {
+    if (!setup.reportValidity()) {
+      renderProcessControls();
+      return;
+    }
+    startProcess();
+  }
+  const input = slider.toInput(initial, value);
+  const bounded = Math.min(range.max, Math.max(range.min, input));
+  state = evolve(initial, instrument.process, bounded);
   render();
-});
+}
+
+function commitEntry(slider) {
+  const { entry, input, unit } = slider;
+  const edited = entry.value.trim();
+  if (edited === formatEntry(slider.read(state, initial))) {
+    entry.value = edited;
+    setEntryError(slider, '');
+    return;
+  }
+  const decimal = edited.replace(',', '.').replace('−', '-');
+  const value = Number(decimal);
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(decimal) || !Number.isFinite(value)) {
+    setEntryError(slider, 'Введите число.');
+    return;
+  }
+  const min = Number(input.min);
+  const max = Number(input.max);
+  // A displayed endpoint can be rounded by at most half of the last decimal place.
+  const tolerance = .5 * 10 ** -entryDigits;
+  if (value < min - tolerance || value > max + tolerance) {
+    setEntryError(slider, `Допустимый диапазон: ${formatEntry(min)}–${formatEntry(max)} ${unit}.`);
+    return;
+  }
+  applyProcessValue(slider, Math.min(max, Math.max(min, value)));
+}
+
+for (const slider of sliders) {
+  slider.input.addEventListener('input', () => applyProcessValue(slider, slider.input.valueAsNumber));
+  slider.entry.addEventListener('change', () => commitEntry(slider));
+  slider.entry.addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      commitEntry(slider);
+    }
+  });
+}
 
 renderMixture();
 prepare();
