@@ -39,9 +39,10 @@ const linkedLabels = {
   heat: 'Теплота, полученная газом',
 };
 const linkedUnits = { height: 'см', heat: 'Дж' };
-const entryDigits = 6;
+const entryDigits = 2;
 const entryFormatter = new Intl.NumberFormat('ru', {
   useGrouping: false,
+  minimumFractionDigits: entryDigits,
   maximumFractionDigits: entryDigits,
 });
 const [mainQuantity, ...extraQuantities] = linkedQuantities[instrument.process].map(control => ({
@@ -260,8 +261,7 @@ function renderProcessControls() {
     slider.input.max = Math.max(a, b);
     const value = slider.read(state, initial);
     slider.input.value = value;
-    const digits = Math.abs(value) < .1 ? 3 : Math.abs(value) < 10 ? 2 : 1;
-    const text = `${format(value, digits)} ${slider.unit}`;
+    const text = `${formatEntry(value)} ${slider.unit}`;
     slider.entry.value = formatEntry(value);
     setEntryError(slider, '');
     slider.input.setAttribute('aria-valuetext', text);
@@ -288,17 +288,17 @@ function render() {
       : `Термостат · ${heat > 0 ? 'газ получил' : 'газ отдал'} ${format(Math.abs(heat))} Дж от начала опыта`;
   }
   for (const [name, element] of reads) {
-    element.textContent = `${format(state[name], state[name] < 1 ? 2 : 1)} ${limits[name].unit}`;
+    element.textContent = `${format(state[name])} ${limits[name].unit}`;
   }
   $('annotation').textContent = piston
-    ? `Высота газа · ${format(height(state), 2)} см`
-    : `${chamber ? 'Объём газа' : 'Объём сосуда'} · ${format(state.volume, state.volume < 1 ? 2 : 1)} л`;
-  $('points').textContent = `Начало (${format(initial[process.x], 2)}; ${format(initial[process.y], 2)}) · Сейчас (${format(state[process.x], 2)}; ${format(state[process.y], 2)})`;
+    ? `Высота газа · ${format(height(state))} см`
+    : `${chamber ? 'Объём газа' : 'Объём сосуда'} · ${format(state.volume)} л`;
+  $('points').textContent = `Начало (${format(initial[process.x])}; ${format(initial[process.y])}) · Сейчас (${format(state[process.x])}; ${format(state[process.y])})`;
   $('gas-results').innerHTML = mixture.map(gas => {
     const { name, symbol, color } = gases[gas.id];
     const result = gasReadings(state, gas);
     return `<tr><th scope="row"><span class="dot" style="--gas:${color}"></span>${name} (${symbol})</th>
-      <td>${format(result.pressure, 2)}</td><td>${format(result.speed, 0)}</td></tr>`;
+      <td>${format(result.pressure)}</td><td>${format(result.speed)}</td></tr>`;
   }).join('');
   drawScene(animationTime);
   renderPlot();

@@ -77,10 +77,10 @@ export const linkedQuantities = {
   ],
 };
 
-const formatters = [0, 1, 2, 3].map(digits => new Intl.NumberFormat('ru', {
+const formatters = [0, 1, 2].map(digits => new Intl.NumberFormat('ru', {
   maximumFractionDigits: digits,
 }));
 
-export function format(value, digits = 1) {
+export function format(value, digits = 2) {
   return formatters[digits].format(value);
 }
