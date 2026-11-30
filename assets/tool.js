@@ -39,6 +39,11 @@ const linkedLabels = {
   heat: 'Теплота, полученная газом',
 };
 const linkedUnits = { height: 'см', heat: 'Дж' };
+const entryDigits = 6;
+const entryFormatter = new Intl.NumberFormat('ru', {
+  useGrouping: false,
+  maximumFractionDigits: entryDigits,
+});
 const [mainQuantity, ...extraQuantities] = linkedQuantities[instrument.process].map(control => ({
   ...control,
   id: `drive-${control.key}`,
@@ -77,10 +82,16 @@ function control(key) {
   </div>`;
 }
 
-function processSlider({ id, label }) {
+function processSlider({ id, label, unit }) {
   return `<div class="linked-slider">
-    <label for="${id}">${label}</label><output id="${id}-value" for="${id}"></output>
-    <input type="range" id="${id}" step="any">
+    <label id="${id}-label" for="${id}-value">${label}</label>
+    <span class="number linked-value">
+      <input type="text" id="${id}-value" inputmode="decimal" autocomplete="off" spellcheck="false"
+        aria-describedby="${id}-unit ${id}-error">
+      <span id="${id}-unit">${unit}</span>
+    </span>
+    <input type="range" id="${id}" step="any" aria-labelledby="${id}-label">
+    <p class="entry-error" id="${id}-error" role="status" hidden></p>
   </div>`;
 }
 
@@ -110,7 +121,7 @@ app.innerHTML = `
           ${activeControls.map(processSlider).join('')}
           <p>${instrument.help}</p>
           ${chamber ? '<p id="heat" class="heat"></p>' : ''}
-          <p id="quick-start">Опыт начнётся при первом изменении связанного ползунка.</p>
+          <p id="quick-start">Опыт начнётся при первом изменении связанной величины.</p>
         </div>
         <form id="setup">
           ${vessel ? `<div class="volume-control">
@@ -157,7 +168,8 @@ const drive = $('drive');
 const sliders = activeControls.map(control => ({
   ...control,
   input: $(control.id),
-  output: $(`${control.id}-value`),
+  entry: $(`${control.id}-value`),
+  error: $(`${control.id}-error`),
 }));
 const quickStart = $('quick-start');
 const setup = $('setup');
@@ -250,9 +262,21 @@ function renderProcessControls() {
     slider.input.value = value;
     const digits = Math.abs(value) < .1 ? 3 : Math.abs(value) < 10 ? 2 : 1;
     const text = `${format(value, digits)} ${slider.unit}`;
-    slider.output.textContent = text;
+    slider.entry.value = formatEntry(value);
+    setEntryError(slider, '');
     slider.input.setAttribute('aria-valuetext', text);
   }
+}
+
+function formatEntry(value) {
+  return entryFormatter.format(value === 0 ? 0 : value);
+}
+
+function setEntryError({ entry, error }, message) {
+  if (message) entry.setAttribute('aria-invalid', 'true');
+  else entry.removeAttribute('aria-invalid');
+  error.textContent = message;
+  error.hidden = !message;
 }
 
 function render() {
@@ -384,19 +408,53 @@ $('reset').addEventListener('click', () => {
   setupFields.querySelector('input').focus();
 });
 
-for (const slider of sliders) {
-  slider.input.addEventListener('input', () => {
-    if (!running) {
-      if (!setup.reportValidity()) {
-        renderProcessControls();
-        return;
-      }
-      startProcess();
+function applyProcessValue(slider, value) {
+  if (!running) {
+    if (!setup.reportValidity()) {
+      renderProcessControls();
+      return;
     }
-    const value = slider.toInput(initial, slider.input.valueAsNumber);
-    const bounded = Math.min(range.max, Math.max(range.min, value));
-    state = evolve(initial, instrument.process, bounded);
-    render();
+    startProcess();
+  }
+  const input = slider.toInput(initial, value);
+  const bounded = Math.min(range.max, Math.max(range.min, input));
+  state = evolve(initial, instrument.process, bounded);
+  render();
+}
+
+function commitEntry(slider) {
+  const { entry, input, unit } = slider;
+  const edited = entry.value.trim();
+  if (edited === formatEntry(slider.read(state, initial))) {
+    entry.value = edited;
+    setEntryError(slider, '');
+    return;
+  }
+  const decimal = edited.replace(',', '.').replace('−', '-');
+  const value = Number(decimal);
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(decimal) || !Number.isFinite(value)) {
+    setEntryError(slider, 'Введите число.');
+    return;
+  }
+  const min = Number(input.min);
+  const max = Number(input.max);
+  // A displayed endpoint can be rounded by at most half of the last decimal place.
+  const tolerance = .5 * 10 ** -entryDigits;
+  if (value < min - tolerance || value > max + tolerance) {
+    setEntryError(slider, `Допустимый диапазон: ${formatEntry(min)}–${formatEntry(max)} ${unit}.`);
+    return;
+  }
+  applyProcessValue(slider, Math.min(max, Math.max(min, value)));
+}
+
+for (const slider of sliders) {
+  slider.input.addEventListener('input', () => applyProcessValue(slider, slider.input.valueAsNumber));
+  slider.entry.addEventListener('change', () => commitEntry(slider));
+  slider.entry.addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      commitEntry(slider);
+    }
   });
 }
 

@@ -110,9 +110,20 @@ select, input[type=number] { min-width: 0; padding: 8px; border: 1px solid #3a4d
 .readings dd { margin-top: 5px; font: 650 clamp(14px, 4.1vw, 26px) var(--mono); color: var(--accent); }
 .drive { display: grid; gap: 12px; padding-block: 12px; font-size: 14px; }
 .linked-slider { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; align-items: baseline; }
-.linked-slider input { grid-column: 1 / -1; }
-.drive input { width: 100%; margin: 0; accent-color: var(--accent); min-height: 27px; }
-.drive output { color: var(--accent); font-family: var(--mono); }
+.linked-slider input[type="range"], .entry-error { grid-column: 1 / -1; }
+.drive input[type="range"] { width: 100%; margin: 0; accent-color: var(--accent); min-height: 27px; }
+.linked-value input[type="text"] {
+  width: 11ch;
+  max-width: 100%;
+  text-align: right;
+  font-family: var(--mono);
+  color: var(--accent);
+  border: 1px solid #3a4d65;
+  border-radius: 4px;
+  background: #0a1220;
+}
+.linked-value input[aria-invalid="true"] { border-color: #ff9fa7; }
+.drive .entry-error { color: #ff9fa7; }
 .drive p, .points, #volume-help, .mixture-units { color: var(--muted); font-size: 13px; line-height: 1.4; }
 .graph, .settings, .results { padding: 16px 18px; }
 .graph canvas { display: block; width: 100%; height: clamp(208px, 40vw, 310px); margin-block: 8px; }
