@@ -39,21 +39,22 @@ const linkedLabels = {
   heat: 'Теплота, полученная газом',
 };
 const linkedUnits = { height: 'см', heat: 'Дж' };
+const [mainQuantity, ...extraQuantities] = linkedQuantities[instrument.process].map(control => ({
+  ...control,
+  id: `drive-${control.key}`,
+  label: linkedLabels[control.key],
+  unit: limits[control.key]?.unit ?? linkedUnits[control.key],
+}));
 const activeControls = [
+  mainQuantity,
   {
-    key: process.input,
     id: 'drive',
     label: labels[process.input],
     unit: range.unit,
     read: state => state[process.input],
     toInput: (_, value) => value,
   },
-  ...linkedQuantities[instrument.process].map(control => ({
-    ...control,
-    id: `drive-${control.key}`,
-    label: linkedLabels[control.key],
-    unit: limits[control.key]?.unit ?? linkedUnits[control.key],
-  })),
+  ...extraQuantities,
 ];
 const app = document.querySelector('#app');
 const title = app.querySelector('h1').textContent;
@@ -64,13 +65,15 @@ function sliderAttributes({ min, max, step }) {
 
 function control(key) {
   const bounds = sliderAttributes(limits[key]);
+  const slider = key === process.input ? '' : `
+    <input type="range" data-setting="${key}" aria-label="${labels[key]}" ${bounds} value="${settings[key]}" ${key === 'volume' ? 'aria-describedby="volume-help"' : ''}>`;
   return `<div class="field">
     <label for="setup-${key}">${labels[key]}</label>
     <span class="number">
       <input type="number" id="setup-${key}" name="${key}" ${bounds} value="${settings[key]}" required>
       <span>${limits[key].unit}</span>
     </span>
-    <input type="range" data-setting="${key}" aria-label="${labels[key]}" ${bounds} value="${settings[key]}" ${key === 'volume' ? 'aria-describedby="volume-help"' : ''}>
+    ${slider}
   </div>`;
 }
 
@@ -103,10 +106,11 @@ app.innerHTML = `
       </div>
       <div id="settings" class="settings">
         <h2>Параметры опыта</h2>
-        <div id="process-controls" class="drive" hidden>
+        <div class="drive">
           ${activeControls.map(processSlider).join('')}
           <p>${instrument.help}</p>
           ${chamber ? '<p id="heat" class="heat"></p>' : ''}
+          <p id="quick-start">Опыт начнётся при первом изменении связанного ползунка.</p>
         </div>
         <form id="setup">
           ${vessel ? `<div class="volume-control">
@@ -155,7 +159,7 @@ const sliders = activeControls.map(control => ({
   input: $(control.id),
   output: $(`${control.id}-value`),
 }));
-const processControls = $('process-controls');
+const quickStart = $('quick-start');
 const setup = $('setup');
 const setupFields = $('setup-fields');
 const mixtureFields = $('mixture');
@@ -284,7 +288,7 @@ function prepare() {
 
 function syncField(key, value, source) {
   for (const control of [setup.elements.namedItem(key), setup.querySelector(`[data-setting="${key}"]`)]) {
-    if (control !== source) control.value = value;
+    if (control && control !== source) control.value = value;
   }
 }
 
@@ -348,18 +352,22 @@ setup.addEventListener('invalid', event => {
   if (details) details.open = true;
 }, true);
 
-setup.addEventListener('submit', event => {
-  event.preventDefault();
-  if (running) return;
+function startProcess() {
   running = true;
   setupFields.disabled = true;
   setupFields.hidden = true;
-  processControls.hidden = false;
+  quickStart.hidden = true;
   $('start').hidden = true;
   $('reset').hidden = false;
   $('run-status').textContent = vessel ? 'Состав и начальная температура зафиксированы' : 'Начальные условия зафиксированы';
-  reference = vessel ? equilibrium(kind, settings, mixture) : undefined;
-  prepare();
+  reference = vessel ? initial : undefined;
+}
+
+setup.addEventListener('submit', event => {
+  event.preventDefault();
+  if (running) return;
+  startProcess();
+  render();
   drive.focus();
 });
 
@@ -368,7 +376,7 @@ $('reset').addEventListener('click', () => {
   reference = undefined;
   setupFields.disabled = false;
   setupFields.hidden = false;
-  processControls.hidden = true;
+  quickStart.hidden = false;
   $('start').hidden = false;
   $('reset').hidden = true;
   $('run-status').textContent = 'Можно изменить начальные условия';
@@ -378,6 +386,13 @@ $('reset').addEventListener('click', () => {
 
 for (const slider of sliders) {
   slider.input.addEventListener('input', () => {
+    if (!running) {
+      if (!setup.reportValidity()) {
+        renderProcessControls();
+        return;
+      }
+      startProcess();
+    }
     const value = slider.toInput(initial, slider.input.valueAsNumber);
     const bounded = Math.min(range.max, Math.max(range.min, value));
     state = evolve(initial, instrument.process, bounded);
