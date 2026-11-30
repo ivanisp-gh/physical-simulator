@@ -166,3 +166,12 @@ section[id] { scroll-margin-top: 12px; }
 .drive .heat { color: var(--accent); }
 .chamber .tool-heading { min-width: 0; }
 .chamber .tool-heading h1, .chamber h2 { overflow-wrap: anywhere; }
+
+.field input[type="range"], .gas-row input[type="range"] {
+  width: 100%;
+  min-width: 0;
+  min-height: 24px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.gas-row input[type="range"] { grid-column: 2 / -1; }

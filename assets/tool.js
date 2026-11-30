@@ -28,17 +28,27 @@ const process = processes[instrument.process];
 const range = limits[process.input];
 const piston = kind === 'piston';
 const chamber = kind === 'chamber';
+const vessel = kind === 'vessel';
 const settings = { temperature: 300, pressure: 100, diameter: 40, volume: 25 };
 const mixture = [{ id: 0, amount: .5 }, { id: 1, amount: .5 }];
 const labels = { temperature: 'Температура', pressure: 'Внешнее давление', diameter: 'Диаметр поршня', volume: 'Объём сосуда' };
 const app = document.querySelector('#app');
 const title = app.querySelector('h1').textContent;
 
+function sliderAttributes({ min, max, step }) {
+  return `min="${min}" max="${max}" step="${step}"`;
+}
+
 function control(key) {
-  const { min, max, step, unit } = limits[key];
-  return `<label class="field">${labels[key]}<span class="number">
-    <input type="number" name="${key}" min="${min}" max="${max}" step="${step}" value="${settings[key]}" required>
-    <span>${unit}</span></span></label>`;
+  const bounds = sliderAttributes(limits[key]);
+  return `<div class="field">
+    <label for="setup-${key}">${labels[key]}</label>
+    <span class="number">
+      <input type="number" id="setup-${key}" name="${key}" ${bounds} value="${settings[key]}" required>
+      <span>${limits[key].unit}</span>
+    </span>
+    <input type="range" data-setting="${key}" aria-label="${labels[key]}" ${bounds} value="${settings[key]}">
+  </div>`;
 }
 
 app.innerHTML = `
@@ -60,7 +70,12 @@ app.innerHTML = `
     </dl>
     <div class="drive">
       <label for="drive" id="drive-label"></label><output id="drive-value" for="drive"></output>
-      <input type="range" id="drive" disabled>
+      <input type="range" id="drive" ${sliderAttributes(range)} disabled>
+      ${vessel ? `
+        <label for="vessel-volume">Объём сосуда</label><output id="vessel-volume-value" for="vessel-volume"></output>
+        <input type="range" id="vessel-volume" ${sliderAttributes(limits.volume)} aria-describedby="volume-help">
+        <p id="volume-help">Выберите объём для новой изохоры. При перемещении ползунка текущая температура сохраняется.</p>
+      ` : ''}
       <p id="process-help"></p>
       ${chamber ? '<p id="heat" class="heat"></p>' : ''}
     </div>
@@ -69,6 +84,7 @@ app.innerHTML = `
     <h2 id="plot-title"></h2>
     <canvas id="plot" role="img" aria-labelledby="plot-title points"></canvas>
     <p class="points" id="points"></p>
+    ${vessel ? '<p class="points" id="comparison" hidden></p>' : ''}
   </section>
   <section id="settings" class="panel settings" aria-labelledby="settings-title">
     <h2 id="settings-title">Параметры опыта</h2>
@@ -99,6 +115,7 @@ app.innerHTML = `
 
 const $ = id => document.getElementById(id);
 const drive = $('drive');
+const vesselVolume = $('vessel-volume');
 const setup = $('setup');
 const setupFields = $('setup-fields');
 const mixtureFields = $('mixture');
@@ -107,6 +124,7 @@ const apparatus = $('apparatus');
 const context = apparatus.getContext('2d');
 const reads = ['pressure', 'temperature', 'volume'].map(key => [key, $(key)]);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let reference;
 let initial;
 let state;
 let particleColors;
@@ -124,6 +142,7 @@ function renderMixture() {
         `<option value="${id}" ${id === gas.id ? 'selected' : ''} ${id !== gas.id && mixture.some(other => other.id === id) ? 'disabled' : ''}>${entry.name} · ${entry.symbol}</option>`).join('')}</select>
       <input type="number" data-row="${index}" aria-label="Количество газа ${index + 1}, моль" value="${gas.amount}" min="0.01" max="10" step="0.01" required>
       <button type="button" class="secondary remove" data-row="${index}" aria-label="Удалить газ ${index + 1}" ${mixture.length === 1 ? 'disabled' : ''}>×</button>
+      <input type="range" data-row="${index}" aria-label="Количество: ${gases[gas.id].name}, моль" value="${gas.amount}" min="0.01" max="10" step="0.01">
     </div>`).join('');
   $('add').disabled = mixture.length === gases.length;
   updateParticleColors();
@@ -167,20 +186,26 @@ function syncAnimation() {
 }
 
 function renderPlot() {
-  drawPlot(plot, initial, state, instrument.process, process, instrument.accent);
+  const comparison = reference && reference.volume !== initial.volume ? reference : undefined;
+  drawPlot(plot, initial, state, instrument.process, process, instrument.accent, comparison);
+  if (vessel) {
+    $('comparison').hidden = !comparison;
+    if (comparison) $('comparison').textContent = `Пунктир — исходный объём: ${format(comparison.volume)} л`;
+  }
 }
 
 function render() {
   $('plot-title').textContent = process.title;
-  drive.min = range.min;
-  drive.max = range.max;
-  drive.step = range.step;
   drive.value = state[process.input];
   $('drive-label').textContent = labels[process.input];
   $('drive-value').textContent = `${format(state[process.input])} ${range.unit}`;
   $('process-help').textContent = running
     ? instrument.help
     : 'Задайте начальные условия и нажмите «Начать процесс».';
+  if (vessel) {
+    vesselVolume.value = state.volume;
+    $('vessel-volume-value').textContent = `${format(state.volume)} л`;
+  }
   if (chamber) {
     const heat = isothermalHeat(initial, state);
     $('heat').textContent = heat === 0
@@ -210,15 +235,41 @@ function prepare() {
   render();
 }
 
+function syncField(key, value, source) {
+  for (const control of [setup.elements.namedItem(key), setup.querySelector(`[data-setting="${key}"]`)]) {
+    if (control !== source) control.value = value;
+  }
+}
+
 setup.addEventListener('input', event => {
   const input = event.target;
-  if (input.type !== 'number' || !input.validity.valid) return;
-  if (input.name) settings[input.name] = input.valueAsNumber;
-  else {
-    mixture[Number(input.dataset.row)].amount = input.valueAsNumber;
+  if (!input.matches('input[type="number"], input[type="range"]') || !input.validity.valid) return;
+  const value = input.valueAsNumber;
+  const key = input.dataset.setting || input.name;
+  if (key) {
+    if (vessel && key === 'volume' && value !== state.volume) reference ??= initial;
+    settings[key] = value;
+    syncField(key, value, input);
+  } else {
+    reference = undefined;
+    mixture[Number(input.dataset.row)].amount = value;
+    const pairedType = input.type === 'number' ? 'range' : 'number';
+    input.closest('.gas-row').querySelector(`input[type="${pairedType}"]`).value = value;
     updateParticleColors();
   }
   prepare();
+});
+
+vesselVolume?.addEventListener('input', () => {
+  const volume = vesselVolume.valueAsNumber;
+  if (volume === state.volume) return;
+  reference ??= initial;
+  settings.volume = volume;
+  syncField('volume', volume);
+  const temperature = state.temperature;
+  initial = equilibrium(kind, settings, mixture);
+  state = evolve(initial, instrument.process, temperature);
+  render();
 });
 
 mixtureFields.addEventListener('change', event => {
@@ -233,6 +284,7 @@ mixtureFields.addEventListener('change', event => {
 mixtureFields.addEventListener('click', event => {
   if (!event.target.matches('.remove')) return;
   const index = Number(event.target.dataset.row);
+  reference = undefined;
   mixture.splice(index, 1);
   renderMixture();
   mixtureFields.querySelectorAll('select')[Math.min(index, mixture.length - 1)].focus();
@@ -241,6 +293,7 @@ mixtureFields.addEventListener('click', event => {
 
 $('add').addEventListener('click', () => {
   const id = gases.findIndex((_, index) => !mixture.some(gas => gas.id === index));
+  reference = undefined;
   mixture.push({ id, amount: .5 });
   renderMixture();
   mixtureFields.querySelector('.gas-row:last-child select').focus();
@@ -254,13 +307,15 @@ setup.addEventListener('submit', event => {
   drive.disabled = false;
   $('start').hidden = true;
   $('reset').hidden = false;
-  $('run-status').textContent = 'Начальные условия зафиксированы';
+  $('run-status').textContent = vessel ? 'Состав и начальная температура зафиксированы' : 'Начальные условия зафиксированы';
+  reference = vessel ? equilibrium(kind, settings, mixture) : undefined;
   prepare();
   drive.focus();
 });
 
 $('reset').addEventListener('click', () => {
   running = false;
+  reference = undefined;
   setupFields.disabled = false;
   drive.disabled = true;
   $('start').hidden = false;
