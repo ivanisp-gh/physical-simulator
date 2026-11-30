@@ -12,7 +12,7 @@ const instruments = {
   },
   vessel: {
     process: 'isochoric',
-    fields: ['volume', 'temperature'],
+    fields: ['temperature'],
     accent: '#c4a4ff',
     help: 'Объём сосуда постоянен. При изменении температуры меняется давление.',
   },
@@ -47,7 +47,7 @@ function control(key) {
       <input type="number" id="setup-${key}" name="${key}" ${bounds} value="${settings[key]}" required>
       <span>${limits[key].unit}</span>
     </span>
-    <input type="range" data-setting="${key}" aria-label="${labels[key]}" ${bounds} value="${settings[key]}">
+    <input type="range" data-setting="${key}" aria-label="${labels[key]}" ${bounds} value="${settings[key]}" ${key === 'volume' ? 'aria-describedby="volume-help"' : ''}>
   </div>`;
 }
 
@@ -59,48 +59,54 @@ app.innerHTML = `
       <span class="process-name" id="process-label">${process.name} процесс</span>
       <span class="formula">${process.formula}</span>
     </div>
-    <div class="stage">
-      <canvas id="apparatus" width="460" height="330" aria-hidden="true"></canvas>
-      <span class="annotation" id="annotation"></span>
-    </div>
-    <dl class="readings">
-      <div><dt>Давление</dt><dd id="pressure"></dd></div>
-      <div><dt>Температура</dt><dd id="temperature"></dd></div>
-      <div><dt>Объём</dt><dd id="volume"></dd></div>
-    </dl>
-    <div class="drive">
-      <label for="drive" id="drive-label"></label><output id="drive-value" for="drive"></output>
-      <input type="range" id="drive" ${sliderAttributes(range)} disabled>
-      ${vessel ? `
-        <label for="vessel-volume">Объём сосуда</label><output id="vessel-volume-value" for="vessel-volume"></output>
-        <input type="range" id="vessel-volume" ${sliderAttributes(limits.volume)} aria-describedby="volume-help">
-        <p id="volume-help">Выберите объём для новой изохоры. При перемещении ползунка текущая температура сохраняется.</p>
-      ` : ''}
-      <p id="process-help"></p>
-      ${chamber ? '<p id="heat" class="heat"></p>' : ''}
+    <div class="experiment">
+      <div class="visualization">
+        <div class="stage">
+          <canvas id="apparatus" width="460" height="330" aria-hidden="true"></canvas>
+          <span class="annotation" id="annotation"></span>
+        </div>
+        <dl class="readings">
+          <div><dt>Давление</dt><dd id="pressure"></dd></div>
+          <div><dt>Температура</dt><dd id="temperature"></dd></div>
+          <div><dt>Объём</dt><dd id="volume"></dd></div>
+        </dl>
+      </div>
+      <div id="settings" class="settings">
+        <h2>Параметры опыта</h2>
+        <div id="process-controls" class="drive" hidden>
+          <label for="drive">${labels[process.input]}</label><output id="drive-value" for="drive"></output>
+          <input type="range" id="drive" ${sliderAttributes(range)}>
+          <p>${instrument.help}</p>
+          ${chamber ? '<p id="heat" class="heat"></p>' : ''}
+        </div>
+        <form id="setup">
+          ${vessel ? `<div class="volume-control">
+            ${control('volume')}
+            <p id="volume-help">Изменение объёма выбирает новую изохору при текущей температуре.</p>
+          </div>` : ''}
+          <fieldset id="setup-fields"><legend>Начальные условия</legend>
+            <div class="fields">${instrument.fields.map(control).join('')}</div>
+            <details class="mixture-options">
+              <summary>Состав смеси</summary>
+              <p class="mixture-units">Количество, моль</p>
+              <div id="mixture"></div>
+              <button class="secondary" id="add" type="button">＋ Добавить газ</button>
+            </details>
+          </fieldset>
+          <div class="actions">
+            <button class="primary" id="start" type="submit">Начать процесс</button>
+            <button class="secondary" id="reset" type="button" hidden>Вернуться к настройке</button>
+            <span id="run-status" role="status" class="visually-hidden"></span>
+          </div>
+        </form>
+      </div>
     </div>
   </section>
   <section id="graph" class="panel graph" aria-labelledby="plot-title">
-    <h2 id="plot-title"></h2>
+    <h2 id="plot-title">${process.title}</h2>
     <canvas id="plot" role="img" aria-labelledby="plot-title points"></canvas>
     <p class="points" id="points"></p>
     ${vessel ? '<p class="points" id="comparison" hidden></p>' : ''}
-  </section>
-  <section id="settings" class="panel settings" aria-labelledby="settings-title">
-    <h2 id="settings-title">Параметры опыта</h2>
-    <form id="setup">
-      <fieldset id="setup-fields"><legend>Начальные условия</legend>
-        <div class="fields">${instrument.fields.map(control).join('')}</div>
-        <div class="mixture-head"><h3>Состав смеси</h3><span>Количество, моль</span></div>
-        <div id="mixture"></div>
-        <button class="secondary" id="add" type="button">＋ Добавить газ</button>
-      </fieldset>
-      <div class="actions">
-        <button class="primary" id="start" type="submit">Начать процесс</button>
-        <button class="secondary" id="reset" type="button" hidden>Вернуться к настройке</button>
-        <span id="run-status" role="status"></span>
-      </div>
-    </form>
   </section>
   <section class="panel results" aria-labelledby="gas-title">
     <h2 id="gas-title">Параметры газов</h2>
@@ -115,7 +121,7 @@ app.innerHTML = `
 
 const $ = id => document.getElementById(id);
 const drive = $('drive');
-const vesselVolume = $('vessel-volume');
+const processControls = $('process-controls');
 const setup = $('setup');
 const setupFields = $('setup-fields');
 const mixtureFields = $('mixture');
@@ -195,17 +201,8 @@ function renderPlot() {
 }
 
 function render() {
-  $('plot-title').textContent = process.title;
   drive.value = state[process.input];
-  $('drive-label').textContent = labels[process.input];
   $('drive-value').textContent = `${format(state[process.input])} ${range.unit}`;
-  $('process-help').textContent = running
-    ? instrument.help
-    : 'Задайте начальные условия и нажмите «Начать процесс».';
-  if (vessel) {
-    vesselVolume.value = state.volume;
-    $('vessel-volume-value').textContent = `${format(state.volume)} л`;
-  }
   if (chamber) {
     const heat = isothermalHeat(initial, state);
     $('heat').textContent = heat === 0
@@ -247,9 +244,17 @@ setup.addEventListener('input', event => {
   const value = input.valueAsNumber;
   const key = input.dataset.setting || input.name;
   if (key) {
-    if (vessel && key === 'volume' && value !== state.volume) reference ??= initial;
     settings[key] = value;
     syncField(key, value, input);
+    if (vessel && key === 'volume') {
+      if (value === state.volume) return;
+      reference ??= initial;
+      const temperature = state.temperature;
+      initial = equilibrium(kind, settings, mixture);
+      state = evolve(initial, instrument.process, temperature);
+      render();
+      return;
+    }
   } else {
     reference = undefined;
     mixture[Number(input.dataset.row)].amount = value;
@@ -258,18 +263,6 @@ setup.addEventListener('input', event => {
     updateParticleColors();
   }
   prepare();
-});
-
-vesselVolume?.addEventListener('input', () => {
-  const volume = vesselVolume.valueAsNumber;
-  if (volume === state.volume) return;
-  reference ??= initial;
-  settings.volume = volume;
-  syncField('volume', volume);
-  const temperature = state.temperature;
-  initial = equilibrium(kind, settings, mixture);
-  state = evolve(initial, instrument.process, temperature);
-  render();
 });
 
 mixtureFields.addEventListener('change', event => {
@@ -300,11 +293,18 @@ $('add').addEventListener('click', () => {
   prepare();
 });
 
+setup.addEventListener('invalid', event => {
+  const details = event.target.closest('details');
+  if (details) details.open = true;
+}, true);
+
 setup.addEventListener('submit', event => {
   event.preventDefault();
+  if (running) return;
   running = true;
   setupFields.disabled = true;
-  drive.disabled = false;
+  setupFields.hidden = true;
+  processControls.hidden = false;
   $('start').hidden = true;
   $('reset').hidden = false;
   $('run-status').textContent = vessel ? 'Состав и начальная температура зафиксированы' : 'Начальные условия зафиксированы';
@@ -317,12 +317,13 @@ $('reset').addEventListener('click', () => {
   running = false;
   reference = undefined;
   setupFields.disabled = false;
-  drive.disabled = true;
+  setupFields.hidden = false;
+  processControls.hidden = true;
   $('start').hidden = false;
   $('reset').hidden = true;
   $('run-status').textContent = 'Можно изменить начальные условия';
   prepare();
-  $('start').focus();
+  setupFields.querySelector('input').focus();
 });
 
 drive.addEventListener('input', () => {

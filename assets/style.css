@@ -83,7 +83,13 @@ h1 { font-size: clamp(40px, 8vw, 83px); font-weight: 760; line-height: .98; lett
 .jump { color: var(--muted); font: 12px var(--mono); white-space: nowrap; }
 .panel { border: 1px solid var(--line); background: var(--panel); border-radius: 4px 16px 4px 16px; }
 .panel h2 { font-size: clamp(19px, 2.7vw, 26px); letter-spacing: -.035em; }
-.installation { overflow: hidden; }
+.visualization, .settings { min-width: 0; }
+.visualization { background: var(--panel); }
+@media (min-width: 720px) {
+  .experiment { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); align-items: start; }
+  .visualization { position: sticky; top: 12px; }
+  .experiment .settings { border-left: 1px solid var(--line); min-height: 100%; }
+}
 .process-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 13px 18px; border-bottom: 1px solid var(--line); }
 select, input[type=number] { min-width: 0; padding: 8px; border: 1px solid #3a4d65; border-radius: 4px; background: #0a1220; color: var(--ink); }
 .formula { margin-inline-start: auto; color: var(--accent); font: 14px var(--mono); white-space: nowrap; }
@@ -102,23 +108,28 @@ select, input[type=number] { min-width: 0; padding: 8px; border: 1px solid #3a4d
 .readings > div + div { border-left: 1px solid var(--line); }
 .readings dt { color: var(--muted); font-size: 12px; }
 .readings dd { margin-top: 5px; font: 650 clamp(14px, 4.1vw, 26px) var(--mono); color: var(--accent); }
-.drive { display: grid; grid-template-columns: 1fr auto; gap: 9px; padding: 15px 18px; font-size: 14px; }
+.drive { display: grid; grid-template-columns: 1fr auto; gap: 9px; padding-block: 12px; font-size: 14px; }
 .drive input, .drive p { grid-column: 1 / -1; }
 .drive input { width: 100%; margin: 0; accent-color: var(--accent); min-height: 27px; }
 .drive output { color: var(--accent); font-family: var(--mono); }
-.drive p, .points, #run-status { color: var(--muted); font-size: 13px; line-height: 1.4; }
+.drive p, .points, #volume-help, .mixture-units { color: var(--muted); font-size: 13px; line-height: 1.4; }
 .graph, .settings, .results { padding: 16px 18px; }
 .graph canvas { display: block; width: 100%; height: clamp(208px, 40vw, 310px); margin-block: 8px; }
 .points { padding-top: 3px; }
-fieldset { min-width: 0; border: 0; margin: 14px 0; padding: 0; }
+fieldset { min-width: 0; border: 0; margin: 12px 0; padding: 0; }
 legend { padding: 0; margin-bottom: 10px; color: var(--muted); font-size: 14px; }
-.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 194px), 1fr)); gap: 10px; }
-.field { display: flex; flex-direction: column; gap: 5px; font-size: 14px; }
+.fields { display: grid; gap: 8px; }
+.field { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; font-size: 14px; }
+.field input[type="range"] { grid-column: 1 / -1; }
+.volume-control { margin: 10px 0; }
+.volume-control p { margin-top: 4px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.mixture-options { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.mixture-options summary { cursor: pointer; font-size: 14px; }
+.mixture-units { margin: 8px 0; text-align: right; }
 .number { display: flex; align-items: center; gap: 6px; }
-.number input { width: 95px; }
+.number input { width: 73px; padding: 5px 6px; }
 .number span { color: var(--muted); font: 12px var(--mono); }
-.mixture-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 19px 0 8px; }
-.mixture-head span { color: var(--muted); font-size: 12px; }
 .gas-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 74px) 34px; align-items: center; gap: 8px; margin-bottom: 8px; }
 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--gas); margin-inline-end: 5px; vertical-align: .08em; }
 .primary, .secondary { border: 1px solid var(--line); border-radius: 4px; padding: 8px 11px; color: var(--ink); background: #0a1323; }
@@ -144,7 +155,7 @@ td { font-family: var(--mono); }
 }
 .tool-nav a { padding: 10px 8px; color: var(--muted); font-size: 14px; }
 .tool-nav a:hover { color: var(--accent); }
-section[id] { scroll-margin-top: 12px; }
+#settings, section[id] { scroll-margin-top: 12px; }
 @media (max-width: 480px) {
   .shell { width: calc(100% - 28px); }
   .top-inner { min-height: 56px; }
