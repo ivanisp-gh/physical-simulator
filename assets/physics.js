@@ -58,7 +58,26 @@ export function height(state) {
   return state.volume * 1000 / (Math.PI * (state.diameter / 2) ** 2);
 }
 
-const formatters = [0, 1, 2].map(digits => new Intl.NumberFormat('ru', {
+// Each editable quantity maps back to the one independent variable of its process.
+export const linkedQuantities = {
+  isobaric: [
+    { key: 'volume', read: state => state.volume, toInput: (initial, value) => value * initial.pressure / (initial.n * R) },
+    { key: 'height', read: height, toInput: (initial, value) => value * initial.temperature / height(initial) },
+  ],
+  isochoric: [
+    { key: 'pressure', read: state => state.pressure, toInput: (initial, value) => value * initial.volume / (initial.n * R) },
+  ],
+  isothermal: [
+    { key: 'volume', read: state => state.volume, toInput: (initial, value) => initial.n * R * initial.temperature / value },
+    {
+      key: 'heat',
+      read: (state, initial) => isothermalHeat(initial, state),
+      toInput: (initial, value) => initial.pressure * Math.exp(-value / (initial.n * R * initial.temperature)),
+    },
+  ],
+};
+
+const formatters = [0, 1, 2, 3].map(digits => new Intl.NumberFormat('ru', {
   maximumFractionDigits: digits,
 }));
 

@@ -108,8 +108,9 @@ select, input[type=number] { min-width: 0; padding: 8px; border: 1px solid #3a4d
 .readings > div + div { border-left: 1px solid var(--line); }
 .readings dt { color: var(--muted); font-size: 12px; }
 .readings dd { margin-top: 5px; font: 650 clamp(14px, 4.1vw, 26px) var(--mono); color: var(--accent); }
-.drive { display: grid; grid-template-columns: 1fr auto; gap: 9px; padding-block: 12px; font-size: 14px; }
-.drive input, .drive p { grid-column: 1 / -1; }
+.drive { display: grid; gap: 12px; padding-block: 12px; font-size: 14px; }
+.linked-slider { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; align-items: baseline; }
+.linked-slider input { grid-column: 1 / -1; }
 .drive input { width: 100%; margin: 0; accent-color: var(--accent); min-height: 27px; }
 .drive output { color: var(--accent); font-family: var(--mono); }
 .drive p, .points, #volume-help, .mixture-units { color: var(--muted); font-size: 13px; line-height: 1.4; }

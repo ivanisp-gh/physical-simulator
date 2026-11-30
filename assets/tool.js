@@ -1,6 +1,6 @@
 import { drawApparatus } from './apparatus.js';
 import { drawPlot } from './plot.js';
-import { equilibrium, evolve, format, gases, gasReadings, height, isothermalHeat, limits, processes } from './physics.js';
+import { equilibrium, evolve, format, gases, gasReadings, height, isothermalHeat, limits, linkedQuantities, processes } from './physics.js';
 
 const kind = document.body.dataset.kind;
 const instruments = {
@@ -8,19 +8,19 @@ const instruments = {
     process: 'isobaric',
     fields: ['diameter', 'pressure', 'temperature'],
     accent: '#68f0fa',
-    help: 'Давление постоянно. При изменении температуры поршень перемещается.',
+    help: 'Давление постоянно. Температура, объём и высота столба газа меняются вместе.',
   },
   vessel: {
     process: 'isochoric',
     fields: ['temperature'],
     accent: '#c4a4ff',
-    help: 'Объём сосуда постоянен. При изменении температуры меняется давление.',
+    help: 'На выбранной изохоре температура и давление меняются вместе.',
   },
   chamber: {
     process: 'isothermal',
     fields: ['pressure', 'temperature'],
     accent: '#91ffc7',
-    help: 'Ползунок задаёт внешнее давление. Стенка без трения смещается до равновесия, а термостат удерживает газ при заданной температуре. Каждая точка показывает равновесное состояние при медленном изменении давления.',
+    help: 'Стенка без трения смещается до равновесия, а термостат удерживает газ при заданной температуре. Каждая точка показывает равновесное состояние при медленном изменении давления.',
   },
 };
 const instrument = instruments[kind];
@@ -32,6 +32,29 @@ const vessel = kind === 'vessel';
 const settings = { temperature: 300, pressure: 100, diameter: 40, volume: 25 };
 const mixture = [{ id: 0, amount: .5 }, { id: 1, amount: .5 }];
 const labels = { temperature: 'Температура', pressure: 'Внешнее давление', diameter: 'Диаметр поршня', volume: 'Объём сосуда' };
+const linkedLabels = {
+  volume: 'Объём газа',
+  height: 'Высота столба газа',
+  pressure: 'Давление газа',
+  heat: 'Теплота, полученная газом',
+};
+const linkedUnits = { height: 'см', heat: 'Дж' };
+const activeControls = [
+  {
+    key: process.input,
+    id: 'drive',
+    label: labels[process.input],
+    unit: range.unit,
+    read: state => state[process.input],
+    toInput: (_, value) => value,
+  },
+  ...linkedQuantities[instrument.process].map(control => ({
+    ...control,
+    id: `drive-${control.key}`,
+    label: linkedLabels[control.key],
+    unit: limits[control.key]?.unit ?? linkedUnits[control.key],
+  })),
+];
 const app = document.querySelector('#app');
 const title = app.querySelector('h1').textContent;
 
@@ -48,6 +71,13 @@ function control(key) {
       <span>${limits[key].unit}</span>
     </span>
     <input type="range" data-setting="${key}" aria-label="${labels[key]}" ${bounds} value="${settings[key]}" ${key === 'volume' ? 'aria-describedby="volume-help"' : ''}>
+  </div>`;
+}
+
+function processSlider({ id, label }) {
+  return `<div class="linked-slider">
+    <label for="${id}">${label}</label><output id="${id}-value" for="${id}"></output>
+    <input type="range" id="${id}" step="any">
   </div>`;
 }
 
@@ -74,8 +104,7 @@ app.innerHTML = `
       <div id="settings" class="settings">
         <h2>Параметры опыта</h2>
         <div id="process-controls" class="drive" hidden>
-          <label for="drive">${labels[process.input]}</label><output id="drive-value" for="drive"></output>
-          <input type="range" id="drive" ${sliderAttributes(range)}>
+          ${activeControls.map(processSlider).join('')}
           <p>${instrument.help}</p>
           ${chamber ? '<p id="heat" class="heat"></p>' : ''}
         </div>
@@ -121,6 +150,11 @@ app.innerHTML = `
 
 const $ = id => document.getElementById(id);
 const drive = $('drive');
+const sliders = activeControls.map(control => ({
+  ...control,
+  input: $(control.id),
+  output: $(`${control.id}-value`),
+}));
 const processControls = $('process-controls');
 const setup = $('setup');
 const setupFields = $('setup-fields');
@@ -200,9 +234,25 @@ function renderPlot() {
   }
 }
 
+function renderProcessControls() {
+  const lower = evolve(initial, instrument.process, range.min);
+  const upper = evolve(initial, instrument.process, range.max);
+  for (const slider of sliders) {
+    const a = slider.read(lower, initial);
+    const b = slider.read(upper, initial);
+    slider.input.min = Math.min(a, b);
+    slider.input.max = Math.max(a, b);
+    const value = slider.read(state, initial);
+    slider.input.value = value;
+    const digits = Math.abs(value) < .1 ? 3 : Math.abs(value) < 10 ? 2 : 1;
+    const text = `${format(value, digits)} ${slider.unit}`;
+    slider.output.textContent = text;
+    slider.input.setAttribute('aria-valuetext', text);
+  }
+}
+
 function render() {
-  drive.value = state[process.input];
-  $('drive-value').textContent = `${format(state[process.input])} ${range.unit}`;
+  renderProcessControls();
   if (chamber) {
     const heat = isothermalHeat(initial, state);
     $('heat').textContent = heat === 0
@@ -326,10 +376,14 @@ $('reset').addEventListener('click', () => {
   setupFields.querySelector('input').focus();
 });
 
-drive.addEventListener('input', () => {
-  state = evolve(initial, instrument.process, drive.valueAsNumber);
-  render();
-});
+for (const slider of sliders) {
+  slider.input.addEventListener('input', () => {
+    const value = slider.toInput(initial, slider.input.valueAsNumber);
+    const bounded = Math.min(range.max, Math.max(range.min, value));
+    state = evolve(initial, instrument.process, bounded);
+    render();
+  });
+}
 
 renderMixture();
 prepare();
