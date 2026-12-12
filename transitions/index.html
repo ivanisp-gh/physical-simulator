@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080d17">
+  <title>Переходы между состояниями — ИзоКолба</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <link rel="stylesheet" href="../assets/transitions.css">
+  <link rel="stylesheet" href="../assets/formulas.css">
+  <script type="module" src="../assets/transitions.js"></script>
+</head>
+<body class="transition-theme">
+  <header class="top"><div class="shell top-inner"><a class="brand" href="../"><span class="logo" aria-hidden="true"></span>ИзоКолба</a><a class="back" href="../">← К установкам</a></div></header>
+  <main class="shell transition-layout">
+    <div class="tool-heading"><div><h1>Переходы между состояниями</h1><p class="transition-note">Задайте два параметра каждого состояния. Третий вычислится по уравнению идеального газа.</p></div></div>
+    <section class="panel transition-panel states-panel" aria-labelledby="states-title">
+      <div class="transition-bar">
+        <h2 id="states-title">Состояния газа</h2>
+        <button class="secondary" id="add-state" type="button">＋ Добавить состояние</button>
+      </div>
+      <div class="thermo-fields">
+        <label>Количество газа, моль <input id="amount" type="text" inputmode="decimal" value="1"></label>
+        <label><span>Молярная теплоёмкость C<sub>V</sub></span>
+          <select id="capacity">
+            <option value="mono">Одноатомный газ · 3R/2</option>
+            <option value="di" selected>Двухатомный газ · 5R/2</option>
+            <option value="custom">Своё значение</option>
+          </select>
+        </label>
+        <label id="custom-capacity" hidden><span>C<sub>V</sub>, Дж/(моль·К)</span> <input id="cv" type="text" inputmode="decimal" value="20,786156545"></label>
+      </div>
+      <div class="transition-table" tabindex="0" role="region" aria-label="Таблица состояний">
+        <table class="states-table">
+          <thead><tr><th scope="col">№</th><th scope="col">p, кПа</th><th scope="col">V, л</th><th scope="col">T, К</th><th scope="col">Вычислять</th><th scope="col"><span class="visually-hidden">Удаление</span></th></tr></thead>
+          <tbody id="states"></tbody>
+        </table>
+      </div>
+      <p class="transition-feedback" id="state-feedback" role="status">Для всех состояний используется одно количество газа.</p>
+    </section>
+    <section class="panel transition-panel route-panel" aria-labelledby="route-title">
+      <div class="transition-bar"><h2 id="route-title">Маршрут и график</h2><div class="chart-modes" role="group" aria-label="Вид графика">
+        <button type="button" class="secondary" id="graph-2d" aria-pressed="true">2D</button>
+        <button type="button" class="secondary" id="graph-3d" aria-pressed="false">3D</button>
+      </div></div>
+      <div class="route-fields">
+        <div class="route-selectors">
+          <label>Из состояния <select id="route-from"></select></label>
+          <label>В состояние <select id="route-to"></select></label>
+          <label>Путь <select id="route-mode"><option value="chain">Через строки таблицы</option><option value="direct">Напрямую</option></select></label>
+        </div>
+        <div class="axis-fields" id="axis-fields">
+          <label>Ось X <select id="axis-x"></select></label>
+          <label>Ось Y <select id="axis-y"></select></label>
+        </div>
+        <div class="axis-fields" id="chart-rotation" hidden>
+          <span>Оси p · V · T</span><button type="button" id="reset-view" class="secondary">Сбросить вид</button>
+        </div>
+      </div>
+      <div class="route-chart-wrap">
+        <canvas id="route-chart" class="route-chart" tabindex="0" role="img" aria-label="График выбранного маршрута" aria-describedby="graph-summary"></canvas>
+      </div>
+      <div class="route-actions">
+        <p id="graph-summary" class="transition-note"></p>
+        <button class="secondary" id="play-route" type="button">▶ Воспроизвести переход</button>
+      </div>
+      <p class="route-current" id="route-current" hidden></p>
+    </section>
+    <section class="panel transition-panel" aria-labelledby="energy-title">
+      <div class="transition-bar"><h2 id="energy-title">Работа и энергия</h2><output id="route-path"></output></div>
+      <dl class="energy-totals">
+        <div><dt>Работа газа A</dt><dd id="total-work">—</dd></div>
+        <div><dt>Изменение энергии ΔU</dt><dd id="total-delta">—</dd></div>
+        <div><dt>Теплота, полученная газом Q</dt><dd id="total-heat">—</dd></div>
+      </dl>
+      <div class="transition-table" tabindex="0" role="region" aria-label="Результаты по переходам">
+        <table class="energy-table">
+          <thead><tr><th scope="col">Участок</th><th scope="col">Процесс</th><th scope="col">A, Дж</th><th scope="col">ΔU, Дж</th><th scope="col">Q, Дж</th></tr></thead>
+          <tbody id="energy-rows"></tbody>
+        </table>
+      </div>
+      <p class="transition-note" id="energy-note">A &gt; 0 при расширении. Q &gt; 0, когда газ получает тепло. Совпадающий параметр задаёт обратимый изопроцесс. Используется постоянная C<sub>V</sub>.</p>
+    </section>
+    <div id="formulas"></div>
+  </main>
+</body>
+</html>
