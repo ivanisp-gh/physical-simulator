@@ -7,6 +7,7 @@
   <meta name="description" content="ИзоКолба — интерактивная лаборатория газовых процессов.">
   <title>ИзоКолба — симулятор газовых процессов</title>
   <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="assets/transitions.css">
   <script type="module" src="assets/home.js"></script>
 </head>
 <body>
@@ -43,6 +44,15 @@
           <span class="open">Открыть инструмент <span aria-hidden="true">↗</span></span>
         </div>
         <canvas width="460" height="330" data-kind="chamber" aria-hidden="true"></canvas>
+      </a>
+      <a class="card transition-theme transition-card" href="transitions/">
+        <div class="card-copy">
+          <span class="mode">Маршруты · 2D и 3D</span>
+          <h2>Переходы между состояниями</h2>
+          <p>Постройте траекторию газа и рассчитайте работу и тепло.</p>
+          <span class="open">Открыть инструмент <span aria-hidden="true">↗</span></span>
+        </div>
+        <canvas class="card-art" id="transition-thumb" width="460" height="245" aria-hidden="true"></canvas>
       </a>
     </div>
   </main>
