@@ -1,11 +1,10 @@
 import { R } from './physics.js';
 import { initialView, drawTransitionPlot } from './transition-plot.js';
-import { makeRoute, processInfo, quantities, resolveState, scientific, stateAlong } from './transitions-physics.js';
+import { formatStateValue, makeRoute, processInfo, quantities, resolveState, scientific, stateAlong } from './transitions-physics.js';
 import { mountFormulaPanel } from './formula-panel.js';
 
 const $ = id => document.getElementById(id);
 const fields = Object.keys(quantities);
-const editFormat = new Intl.NumberFormat('ru', { useGrouping: false, maximumFractionDigits: 2 });
 const modes = { mono: 1.5 * R, di: 2.5 * R };
 const states = [
   { id: 1, number: '1', p: '100', v: '25', t: '', derived: 't' },
@@ -127,15 +126,13 @@ function collectStates(n) {
       ? resolveState(given, draft.derived, n) : null;
     const calculated = row.querySelector(`[name="${draft.derived}"]`);
     calculated.removeAttribute('aria-invalid');
-    if (value) {
-      const result = value[draft.derived];
-      calculated.value = result < .01 || result >= 1e8
-        ? result.toExponential(3).replace('.', ',') : editFormat.format(result);
-    } else {
-      calculated.value = '';
+    calculated.value = value ? formatStateValue(value[draft.derived]) : '';
+    if (!value) {
+      badValue = true;
+      return;
     }
-    if (!value) badValue = true;
-    if (value) knownStates.set(draft.id, { number, derived: draft.derived, ...value });
+    const roundedInputs = fields.filter(key => key !== draft.derived && /^\+?\d*[,.]\d{1,2}$/.test(draft[key].trim()));
+    knownStates.set(draft.id, { number, derived: draft.derived, roundedInputs, ...value });
   });
   return { badNumber, badValue };
 }
@@ -175,11 +172,14 @@ function renderGraphState() {
   const notes = [];
   if (!route) notes.push('Введите корректные значения, чтобы построить график.');
   else if (route.steps.some(step => step.type === 'unknown')) {
-    notes.push('Для участка без определённого изопроцесса показаны только конечные точки. Работа и теплота для него зависят от пути.');
+    notes.push('Пунктир связывает состояния участка без заданной траектории. Для его работы, теплоты и воспроизведения нужен путь.');
   } else if (traces.length) {
     notes.push('Стрелки показывают направление перехода.');
   } else {
     notes.push('Параметры на выбранном участке совпадают.');
+  }
+  if (route?.steps.some(step => step.approximate)) {
+    notes.push('Совпадение параметров определено с учётом округления в полях.');
   }
   if (graphMode === '3d') notes.push('Перетащите график или воспользуйтесь стрелками клавиатуры для поворота.');
   $('graph-summary').textContent = notes.join(' ');
@@ -207,9 +207,10 @@ function render() {
   route = !badNumber && knownStates.size === states.length
     ? makeRoute(states.map(draft => knownStates.get(draft.id)), start, end, direct, numberOfMoles, cv)
     : null;
-  traces = route?.steps.filter(step => step.type !== 'unknown' && step.type !== 'same').map(step => ({
+  traces = route?.steps.filter(step => step.type !== 'same').map(step => ({
     type: step.type,
-    samples: Array.from({ length: 41 }, (_, i) => stateAlong(step, i / 40, numberOfMoles)).filter(Boolean),
+    samples: step.type === 'unknown' ? [step.from, step.to]
+      : Array.from({ length: 41 }, (_, i) => stateAlong(step, i / 40, numberOfMoles)).filter(Boolean),
   })) ?? [];
   play.disabled = !route || !traces.length || route.steps.some(step => step.type === 'unknown');
   renderGraphState();

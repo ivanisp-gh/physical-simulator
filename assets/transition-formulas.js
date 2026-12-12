@@ -63,28 +63,28 @@ function calculation({ label, symbolic, result, detail, note }) {
   </section>`;
 }
 
-function workCalculation({ from, to, type, work }, n) {
+function workCalculation({ from, to, type, constant, work }, n) {
   const item = { label: 'Работа газа', result: work === null ? null : joules(work) };
   switch (type) {
     case 'isobaric':
       return calculation({
         ...item,
         symbolic: equation(a, product(variable('p'), difference(subscript('V', 2), subscript('V', 1)))),
-        detail: terms('×', [parentheses(pressure(from)), difference(volume(to), volume(from))]),
+        detail: terms('×', [parentheses(pressure({ p: constant })), difference(volume(to), volume(from))]),
         note: 'При постоянном давлении работу определяет изменение объёма.',
       });
     case 'isochoric':
       return calculation({
         ...item,
         symbolic: equation(a, number(0)),
-        detail: terms('', [equation(equation(subscript('V', 1), subscript('V', 2)), volume(from))]),
+        detail: terms('', [equation(equation(subscript('V', 1), subscript('V', 2)), volume({ v: constant }))]),
         note: 'Объём постоянен, поэтому работа равна нулю.',
       });
     case 'isothermal':
       return calculation({
         ...item,
         symbolic: equation(a, product(variableProducts('n', 'R', 'T'), log(subscript('V', 2), subscript('V', 1)))),
-        detail: terms('×', [parentheses(amount(n)), parentheses(gasConstant), parentheses(temperature(from)), log(volume(to), volume(from))]),
+        detail: terms('×', [parentheses(amount(n)), parentheses(gasConstant), parentheses(temperature({ t: constant })), log(volume(to), volume(from))]),
         note: 'При постоянной температуре работа зависит от отношения конечного объёма к начальному.',
       });
     case 'same':
@@ -102,7 +102,7 @@ function workCalculation({ from, to, type, work }, n) {
   }
 }
 
-function internalCalculation({ from, to, deltaU, type }, n, cv) {
+function internalCalculation({ from, to, deltaU, type, constant }, n, cv) {
   const item = {
     label: 'Изменение внутренней энергии',
     symbolic: equation(u, variable('n') + operator('⁢') + cvSymbol + operator('⁢') + thermalDifference),
@@ -111,7 +111,7 @@ function internalCalculation({ from, to, deltaU, type }, n, cv) {
   if (type === 'same' || type === 'isothermal') {
     return calculation({
       ...item,
-      detail: terms('', [equation(equation(subscript('T', 1), subscript('T', 2)), temperature(from))]),
+      detail: terms('', [equation(equation(subscript('T', 1), subscript('T', 2)), temperature({ t: constant ?? from.t }))]),
       note: 'Температура одинакова в начале и конце, поэтому ΔU = 0.',
     });
   }

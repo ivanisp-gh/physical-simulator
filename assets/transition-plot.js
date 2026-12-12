@@ -6,7 +6,7 @@ function domain(nodes, key) {
   const values = nodes.map(node => node[key]);
   const low = Math.min(...values);
   const high = Math.max(...values);
-  const pad = (high - low || high) * .1 || Number.MIN_VALUE;
+  const pad = Math.max((high - low) * .1, high * .05, Number.MIN_VALUE);
   return [Math.max(0, low - pad), Math.min(Number.MAX_VALUE, high + pad)];
 }
 
@@ -149,8 +149,10 @@ export function drawTransitionPlot(canvas, { nodes, traces, mode = '2d', x = 'v'
     const points = trace.samples.map(project);
     ctx.lineWidth = thumbnail ? 2 : 2.5;
     ctx.strokeStyle = color;
+    if (trace.type === 'unknown') ctx.setLineDash([6, 6]);
     line(ctx, points);
-    if (points.length > 1) drawArrow(ctx, points, color);
+    ctx.setLineDash([]);
+    if (trace.type !== 'unknown' && points.length > 1) drawArrow(ctx, points, color);
   }
 
   ctx.font = '600 13px ui-monospace, monospace';
