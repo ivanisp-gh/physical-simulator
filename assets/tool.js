@@ -1,23 +1,28 @@
 import { drawApparatus } from './apparatus.js';
 import { drawPlot } from './plot.js';
-import { equilibrium, evolve, format, gases, gasReadings, height, isothermalHeat, limits, linkedQuantities, processes } from './physics.js';
+import { mountFormulaPanel } from './formula-panel.js';
+import { describeTransition } from './transitions-physics.js';
+import { equilibrium, evolve, format, gases, gasReadings, height, isothermalHeat, limits, linkedQuantities, mixtureHeatCapacity, processes } from './physics.js';
 
 const kind = document.body.dataset.kind;
 const instruments = {
   piston: {
     process: 'isobaric',
+    derived: 'v',
     fields: ['diameter', 'pressure', 'temperature'],
     accent: '#68f0fa',
     help: 'Давление постоянно. Температура, объём и высота столба газа меняются вместе.',
   },
   vessel: {
     process: 'isochoric',
+    derived: 'p',
     fields: ['temperature'],
     accent: '#c4a4ff',
     help: 'На выбранной изохоре температура и давление меняются вместе.',
   },
   chamber: {
     process: 'isothermal',
+    derived: 'v',
     fields: ['pressure', 'temperature'],
     accent: '#91ffc7',
     help: 'Стенка без трения смещается до равновесия, а термостат удерживает газ при заданной температуре. Каждая точка показывает равновесное состояние при медленном изменении давления.',
@@ -160,12 +165,14 @@ app.innerHTML = `
       <th scope="col">Среднеквадратичная скорость, м/с</th>
     </tr></thead><tbody id="gas-results"></tbody></table></div>
   </section>
+  <div id="formulas"></div>
   <nav class="tool-nav" aria-label="Разделы инструмента">
-    <a href="#installation">Установка</a><a href="#graph">График</a><a href="#settings">Параметры</a>
+    <a href="#installation">Установка</a><a href="#graph">График</a><a href="#settings">Параметры</a><a href="#formulas">Формулы</a>
   </nav>`;
 
 const $ = id => document.getElementById(id);
 const drive = $('drive');
+const renderFormulas = mountFormulaPanel($('formulas'));
 const sliders = activeControls.map(control => ({
   ...control,
   input: $(control.id),
@@ -279,6 +286,24 @@ function setEntryError({ entry, error }, message) {
   error.hidden = !message;
 }
 
+function renderExperimentFormulas() {
+  const snapshot = ({ pressure: p, volume: v, temperature: t }, number) => ({
+    p, v, t, number, derived: instrument.derived,
+  });
+  const from = snapshot(initial, 1);
+  const to = snapshot(state, 2);
+  const n = initial.n;
+  const cv = chamber ? null : mixtureHeatCapacity(mixture, n);
+  const step = describeTransition(from, to, n, cv, instrument.process);
+  const period = vessel
+    ? 'Расчёт от начальной до текущей температуры на выбранной изохоре.'
+    : 'Расчёт от начального до текущего состояния опыта.';
+  const capacity = chamber ? '' : ` Cᵥ смеси = ${format(cv)} Дж/(моль·К), среднее по молярным долям при постоянных теплоёмкостях компонентов.`;
+  const approximation = !chamber && mixture.some(gas => gases[gas.id].symbol === 'CO₂')
+    ? ' Для CO₂ используется приближение при 300 К.' : '';
+  renderFormulas({ nodes: [from, to], steps: [step] }, n, cv, period + capacity + approximation);
+}
+
 function render() {
   renderProcessControls();
   if (chamber) {
@@ -302,6 +327,7 @@ function render() {
   }).join('');
   drawScene(animationTime);
   renderPlot();
+  renderExperimentFormulas();
 }
 
 function prepare() {

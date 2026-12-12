@@ -1,7 +1,7 @@
 import { R } from './physics.js';
 import { initialView, drawTransitionPlot } from './transition-plot.js';
 import { makeRoute, processInfo, quantities, resolveState, scientific, stateAlong } from './transitions-physics.js';
-import { stateFormula, transitionFormulas } from './transition-formulas.js';
+import { mountFormulaPanel } from './formula-panel.js';
 
 const $ = id => document.getElementById(id);
 const fields = Object.keys(quantities);
@@ -13,6 +13,7 @@ const states = [
   { id: 3, number: '3', p: '70', v: '40', t: '', derived: 't' },
 ];
 const tbody = $('states');
+const renderFormulas = mountFormulaPanel($('formulas'));
 const chart = $('route-chart');
 const fromSelect = $('route-from');
 const toSelect = $('route-to');
@@ -167,10 +168,7 @@ function renderEnergy(cv) {
       <td>${scientific(step.work)}</td><td>${scientific(step.deltaU)}</td><td>${scientific(step.heat)}</td>
     </tr>`).join('')
     : '<tr><td colspan="5">Укажите корректные параметры состояний.</td></tr>';
-  $('route-formulas').innerHTML = route ? transitionFormulas(route, numberOfMoles, cv) : '';
-  $('state-formulas').hidden = !route;
-  $('state-formula-values').innerHTML = route?.nodes.map(state =>
-    stateFormula(state, numberOfMoles)).join('') ?? '';
+  renderFormulas(route, numberOfMoles, cv);
 }
 
 function renderGraphState() {

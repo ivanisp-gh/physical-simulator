@@ -36,8 +36,7 @@ function classify(from, to) {
 
 const interpolate = (a, b, fraction) => a + (b - a) * fraction;
 
-export function describeTransition(from, to, n, cv) {
-  const type = classify(from, to);
+export function describeTransition(from, to, n, cv, type = classify(from, to)) {
   const internal = type === 'same' || type === 'isothermal' ? 0
     : cv === null ? null : n * cv * (to.t - from.t);
   const deltaU = Number.isFinite(internal) ? internal : null;

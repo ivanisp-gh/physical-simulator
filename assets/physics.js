@@ -1,11 +1,11 @@
 export const R = 8.314462618;
 export const gases = [
-  { name: 'Гелий', symbol: 'He', mass: 4.0026, color: '#b6a0ff' },
-  { name: 'Азот', symbol: 'N₂', mass: 28.0134, color: '#ffc473' },
-  { name: 'Кислород', symbol: 'O₂', mass: 31.998, color: '#68e9a6' },
-  { name: 'Аргон', symbol: 'Ar', mass: 39.948, color: '#61d9ff' },
-  { name: 'Углекислый газ', symbol: 'CO₂', mass: 44.01, color: '#ff86aa' },
-  { name: 'Неон', symbol: 'Ne', mass: 20.1797, color: '#ffe96a' },
+  { name: 'Гелий', symbol: 'He', mass: 4.0026, cv: 1.5 * R, color: '#b6a0ff' },
+  { name: 'Азот', symbol: 'N₂', mass: 28.0134, cv: 2.5 * R, color: '#ffc473' },
+  { name: 'Кислород', symbol: 'O₂', mass: 31.998, cv: 2.5 * R, color: '#68e9a6' },
+  { name: 'Аргон', symbol: 'Ar', mass: 39.948, cv: 1.5 * R, color: '#61d9ff' },
+  { name: 'Углекислый газ', symbol: 'CO₂', mass: 44.01, cv: 28.9, color: '#ff86aa' },
+  { name: 'Неон', symbol: 'Ne', mass: 20.1797, cv: 1.5 * R, color: '#ffe96a' },
 ];
 
 export const limits = {
@@ -45,6 +45,11 @@ export function evolve(initial, process, value) {
 // Heat added to an ideal gas along a reversible isotherm (joules).
 export function isothermalHeat(initial, state) {
   return initial.n * R * initial.temperature * Math.log(state.volume / initial.volume);
+}
+
+// Constant ideal-gas values; the CO₂ value is an approximation near 300 K.
+export function mixtureHeatCapacity(mixture, n) {
+  return mixture.reduce((sum, gas) => sum + gas.amount * gases[gas.id].cv, 0) / n;
 }
 
 export function gasReadings(state, gas) {
