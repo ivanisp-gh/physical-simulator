@@ -168,11 +168,16 @@ function renderEnergy(cv) {
   renderFormulas(route, numberOfMoles, cv);
 }
 
+function canAnimate(step) {
+  return step.type !== 'unknown' && step.type !== 'same';
+}
+
 function renderGraphState() {
   const notes = [];
   if (!route) notes.push('Введите корректные значения, чтобы построить график.');
   else if (route.steps.some(step => step.type === 'unknown')) {
-    notes.push('Пунктир связывает состояния участка без заданной траектории. Для его работы, теплоты и воспроизведения нужен путь.');
+    notes.push('Пунктир связывает состояния без заданной траектории. Работа и теплота для этих участков не определены.');
+    if (route.steps.some(canAnimate)) notes.push('Анимация показывает распознанные участки.');
   } else if (traces.length) {
     notes.push('Стрелки показывают направление перехода.');
   } else {
@@ -212,7 +217,7 @@ function render() {
     samples: step.type === 'unknown' ? [step.from, step.to]
       : Array.from({ length: 41 }, (_, i) => stateAlong(step, i / 40, numberOfMoles)).filter(Boolean),
   })) ?? [];
-  play.disabled = !route || !traces.length || route.steps.some(step => step.type === 'unknown');
+  play.disabled = !route?.steps.some(canAnimate);
   renderGraphState();
   renderEnergy(cv);
 }
@@ -317,20 +322,30 @@ play.addEventListener('click', () => {
     refreshPlot();
     return;
   }
+  const steps = route.steps.filter(step => step.type !== 'same');
+  const lastKnown = steps.findLast(canAnimate);
+  const missingPath = steps.some(step => step.type === 'unknown');
+  const readout = $('route-current');
   const elapsedStart = performance.now();
+
   function paint(now) {
-    const progress = reducedMotion.matches ? route.steps.length : Math.max(0, (now - elapsedStart) / 1100);
-    const index = Math.min(route.steps.length - 1, Math.floor(progress));
-    const step = route.steps[index];
-    const fraction = Math.min(1, progress - index);
-    marker = stateAlong(step, fraction, numberOfMoles);
+    const progress = reducedMotion.matches ? steps.length : Math.max(0, (now - elapsedStart) / 1100);
+    const finished = progress >= steps.length;
+    const index = Math.floor(progress);
+    const step = finished ? lastKnown : steps[index];
+    const fraction = finished ? 1 : progress - index;
+    marker = step.type === 'unknown' ? null : stateAlong(step, fraction, numberOfMoles);
+    const section = `${step.from.number} → ${step.to.number}`;
+    readout.hidden = false;
     if (marker) {
-      const text = fields.map(key => `${quantities[key].symbol} = ${scientific(marker[key])} ${quantities[key].unit}`);
-      $('route-current').hidden = false;
-      $('route-current').textContent = `${step.from.number} → ${step.to.number} · ${text.join(' · ')}`;
+      const values = fields.map(key => `${quantities[key].symbol} = ${scientific(marker[key])} ${quantities[key].unit}`);
+      const suffix = finished && missingPath ? ' · Участки без траектории пропущены.' : '';
+      readout.textContent = `${section} · ${values.join(' · ')}${suffix}`;
+    } else {
+      readout.textContent = `${section} · Путь не задан, участок пропущен.`;
     }
     refreshPlot();
-    frame = progress < route.steps.length ? requestAnimationFrame(paint) : 0;
+    frame = finished ? 0 : requestAnimationFrame(paint);
     play.textContent = frame ? '■ Остановить' : '↻ Повторить переход';
   }
   frame = requestAnimationFrame(paint);
