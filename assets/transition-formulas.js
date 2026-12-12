@@ -1,73 +1,202 @@
-import { processInfo, scientific } from './transitions-physics.js';
+import { R } from './physics.js';
+import { processInfo, scientificParts } from './transitions-physics.js';
 
-const joules = value => value === null ? '—' : `${scientific(value)} Дж`;
-const inPa = state => `${scientific(state.p * 1000)} Па`;
-const inCubicMetres = state => `${scientific(state.v / 1000)} м³`;
-const inKelvins = state => `${scientific(state.t)} К`;
-const amount = n => `${scientific(n)} моль`;
-const gasConstant = '8,314462618 Дж/(моль·К)';
+const variable = name => `<mi>${name}</mi>`;
+const operator = sign => `<mo>${sign}</mo>`;
+const subscript = (name, index) => `<msub>${variable(name)}<mn>${index}</mn></msub>`;
+const row = content => `<mrow>${content}</mrow>`;
+const fraction = (top, bottom) => `<mfrac>${row(top)}${row(bottom)}</mfrac>`;
+const parentheses = content =>
+  '<mo fence="true" stretchy="true" lspace="0" rspace="0">(</mo>' + content +
+  '<mo fence="true" stretchy="true" lspace="0" rspace="0">)</mo>';
+const math = content => `<math>${content}</math>`;
+const product = (...terms) => terms.join(operator('×'));
+const difference = (first, second) => parentheses(first + operator('−') + second);
+const variableProducts = (...names) => names.map(variable).join(operator('⁢'));
+const unit = value => `<mspace width=".23em"></mspace><mtext>${value}</mtext>`;
 
-function workFormula({ from, to, type, work }, n) {
+function number(value) {
+  const parts = scientificParts(value);
+  if (!parts) return operator('—');
+  const coefficient = `<mn>${parts.coefficient.replace('-', '−')}</mn>`;
+  if (parts.power === null) return coefficient;
+  return coefficient + operator('×') + `<msup><mn>10</mn><mn>${String(parts.power).replace('-', '−')}</mn></msup>`;
+}
+
+const measure = (value, units) => number(value) + unit(units);
+const pressure = ({ p }) => measure(p * 1000, 'Па');
+const volume = ({ v }) => number(v / 1000) + '<mspace width=".23em"></mspace><msup><mtext>м</mtext><mn>3</mn></msup>';
+const temperature = ({ t }) => measure(t, 'К');
+const amount = n => measure(n, 'моль');
+const joules = value => measure(value, 'Дж');
+const gasConstant = `<mn>${R.toFixed(5).replace('.', ',')}</mn>` + unit('Дж/(моль·К)');
+const a = variable('A');
+const u = '<mi>Δ</mi><mi>U</mi>';
+const q = variable('Q');
+const equation = (left, right) => left + operator('=') + right;
+const sum = (first, second) => first + operator('+') + second;
+const cvSymbol = '<msub><mi>C</mi><mi>V</mi></msub>';
+const thermalDifference = difference(subscript('T', 2), subscript('T', 1));
+const log = (top, bottom) => '<mi mathvariant="normal">ln</mi>' + parentheses(fraction(top, bottom));
+const workIntegral = a + operator('=') +
+  `<msubsup><mo>∫</mo>${subscript('V', 1)}${subscript('V', 2)}</msubsup>` +
+  variable('p') + '<mi mathvariant="normal">d</mi>' + variable('V');
+
+// Keep each factor together while allowing long products and sums to wrap between factors.
+const terms = (sign, factors) => factors.map((factor, index) =>
+  `<span class="formula-term">${math((index ? operator(sign) : '') + factor)}</span>`).join('');
+
+function calculation({ label, symbolic, result, detail, note }) {
+  return `<section class="calculation">
+    <div class="calculation-formula">
+      <h4>${label}</h4>
+      <div class="formula-math">${math(symbolic)}</div>
+    </div>
+    <div class="calculation-detail">
+      ${detail ? `<div class="substitution-label">Подстановка в СИ</div><div class="formula-terms">${detail}</div>` : ''}
+      ${note ? `<p class="formula-explanation">${note}</p>` : ''}
+    </div>
+    <div class="calculation-result${result === null ? ' unavailable' : ''}">
+      <span class="result-label">Результат</span>
+      ${result === null ? '<span>Не определён</span>' : math(result)}
+    </div>
+  </section>`;
+}
+
+function workCalculation({ from, to, type, work }, n) {
+  const item = { label: 'Работа газа', result: work === null ? null : joules(work) };
   switch (type) {
     case 'isobaric':
-      return `A = p × (V₂ − V₁) = (${inPa(from)}) × (${inCubicMetres(to)} − ${inCubicMetres(from)}) = ${joules(work)}`;
+      return calculation({
+        ...item,
+        symbolic: equation(a, product(variable('p'), difference(subscript('V', 2), subscript('V', 1)))),
+        detail: terms('×', [parentheses(pressure(from)), difference(volume(to), volume(from))]),
+        note: 'При постоянном давлении работу определяет изменение объёма.',
+      });
     case 'isochoric':
-      return `A = 0 Дж, поскольку V₁ = V₂ = ${inCubicMetres(from)}.`;
+      return calculation({
+        ...item,
+        symbolic: equation(a, number(0)),
+        detail: terms('', [equation(equation(subscript('V', 1), subscript('V', 2)), volume(from))]),
+        note: 'Объём постоянен, поэтому работа равна нулю.',
+      });
     case 'isothermal':
-      return `A = nRT × ln(V₂ / V₁) = (${amount(n)}) × (${gasConstant}) × (${inKelvins(from)}) × ln((${inCubicMetres(to)}) / (${inCubicMetres(from)})) = ${joules(work)}`;
+      return calculation({
+        ...item,
+        symbolic: equation(a, product(variableProducts('n', 'R', 'T'), log(subscript('V', 2), subscript('V', 1)))),
+        detail: terms('×', [parentheses(amount(n)), parentheses(gasConstant), parentheses(temperature(from)), log(volume(to), volume(from))]),
+        note: 'При постоянной температуре работа зависит от отношения конечного объёма к начальному.',
+      });
     case 'same':
-      return 'A = 0 Дж. Начальное и конечное состояния совпадают.';
+      return calculation({
+        ...item,
+        symbolic: equation(a, number(0)),
+        note: 'В этой модели участок между одинаковыми состояниями имеет нулевую длину.',
+      });
     default:
-      return 'A зависит от зависимости p(V) вдоль пути. По двум заданным точкам она не определяется.';
+      return calculation({
+        ...item,
+        symbolic: workIntegral,
+        note: 'Для расчёта работы нужна зависимость давления от объёма вдоль всего пути.',
+      });
   }
 }
 
-function internalFormula({ from, to, deltaU, type }, n, cv) {
+function internalCalculation({ from, to, deltaU, type }, n, cv) {
+  const item = {
+    label: 'Изменение внутренней энергии',
+    symbolic: equation(u, variable('n') + operator('⁢') + cvSymbol + operator('⁢') + thermalDifference),
+    result: deltaU === null ? null : joules(deltaU),
+  };
   if (type === 'same' || type === 'isothermal') {
-    return `ΔU = nCᵥ × (T₂ − T₁) = 0 Дж, поскольку T₁ = T₂ = ${inKelvins(from)}.`;
+    return calculation({
+      ...item,
+      detail: terms('', [equation(equation(subscript('T', 1), subscript('T', 2)), temperature(from))]),
+      note: 'Температура одинакова в начале и конце, поэтому ΔU = 0.',
+    });
   }
-  if (deltaU === null) return 'Для вычисления ΔU задайте молярную теплоёмкость Cᵥ.';
-  const capacity = `${scientific(cv)} Дж/(моль·К)`;
-  return `ΔU = nCᵥ × (T₂ − T₁) = (${amount(n)}) × (${capacity}) × (${inKelvins(to)} − ${inKelvins(from)}) = ${joules(deltaU)}`;
+  return calculation({
+    ...item,
+    detail: cv === null ? '' : terms('×', [
+      parentheses(amount(n)), parentheses(measure(cv, 'Дж/(моль·К)')), difference(temperature(to), temperature(from)),
+    ]),
+    note: cv === null ? 'Задайте молярную теплоёмкость Cᵥ, чтобы вычислить ΔU.'
+      : 'Для идеального газа с постоянной теплоёмкостью ΔU определяется изменением температуры.',
+  });
 }
 
-function heatFormula({ work, deltaU, heat }) {
-  return heat === null
-    ? 'Для вычисления Q = ΔU + A нужны оба слагаемых.'
-    : `Q = ΔU + A = (${joules(deltaU)}) + (${joules(work)}) = ${joules(heat)}`;
+function heatCalculation({ work, deltaU, heat }) {
+  const positive = heat > 0;
+  return calculation({
+    label: 'Количество теплоты',
+    symbolic: equation(q, sum(u, a)),
+    result: heat === null ? null : joules(heat),
+    detail: heat === null ? '' : terms('+', [parentheses(joules(deltaU)), parentheses(joules(work))]),
+    note: heat === null ? 'Для вычисления Q нужны изменение внутренней энергии и работа газа.'
+      : heat === 0 ? 'Суммарный теплообмен равен нулю.'
+        : positive ? 'Положительное значение соответствует подводу тепла к газу.'
+          : 'Отрицательное значение соответствует отводу тепла от газа.',
+  });
+}
+
+function totalCalculations({ totals, steps }) {
+  return [
+    ['Работа газа', 'work', a],
+    ['Изменение внутренней энергии', 'deltaU', u],
+    ['Количество теплоты', 'heat', q],
+  ].map(([label, key, symbol]) => calculation({
+    label,
+    symbolic: equation(symbol, '<mo>∑</mo>' + `<msub>${row(symbol)}<mi>i</mi></msub>`),
+    result: totals[key] === null ? null : joules(totals[key]),
+    detail: totals[key] === null ? '' : terms('+', steps.map(step => parentheses(joules(step[key])))),
+    note: totals[key] === null ? 'Значение требуется для каждого участка маршрута.' : '',
+  })).join('');
 }
 
 export function transitionFormulas(route, n, cv) {
-  const formulas = route.steps.map(step => `<article class="formula-card">
-    <h3>${step.from.number} → ${step.to.number} · ${processInfo[step.type].label}</h3>
-    <p>${workFormula(step, n)}</p>
-    <p>${internalFormula(step, n, cv)}</p>
-    <p>${heatFormula(step)}</p>
+  const formulas = route.steps.map(step => `<article class="formula-card" style="--process-color:${processInfo[step.type].color}">
+    <header class="formula-card-heading">
+      <span class="formula-leg">${step.from.number} → ${step.to.number}</span>
+      <h3>${processInfo[step.type].label}</h3>
+    </header>
+    ${workCalculation(step, n)}
+    ${internalCalculation(step, n, cv)}
+    ${heatCalculation(step)}
   </article>`);
   if (route.steps.length > 1) {
-    const formulasForTotal = [
-      ['A', 'work', 'Работа всего маршрута зависит от всех участков.'],
-      ['ΔU', 'deltaU', 'Для расчёта ΔU укажите Cᵥ.'],
-      ['Q', 'heat', 'Теплота всего маршрута зависит от всех участков.'],
-    ].map(([symbol, key, missing]) => {
-      const total = route.totals[key];
-      const expression = total === null ? missing
-        : `${symbol} = ${route.steps.map(step => `(${joules(step[key])})`).join(' + ')} = ${joules(total)}`;
-      return `<p>${expression}</p>`;
-    });
-    formulas.push(`<article class="formula-card"><h3>Итого по маршруту</h3>${formulasForTotal.join('')}</article>`);
+    formulas.push(`<article class="formula-card formula-total">
+      <header class="formula-card-heading"><h3>Итого по маршруту</h3></header>
+      ${totalCalculations(route)}
+    </article>`);
   }
   return formulas.join('');
 }
 
 export function stateFormula(state, n) {
-  const nR = `(${amount(n)}) × (${gasConstant})`;
-  switch (state.derived) {
-    case 'p':
-      return `p = nRT / V = (${nR} × ${inKelvins(state)}) / (${inCubicMetres(state)}) = ${inPa(state)}`;
-    case 'v':
-      return `V = nRT / p = (${nR} × ${inKelvins(state)}) / (${inPa(state)}) = ${inCubicMetres(state)}`;
-    default:
-      return `T = pV / (nR) = ((${inPa(state)}) × (${inCubicMetres(state)})) / (${nR}) = ${inKelvins(state)}`;
-  }
+  const nR = product(amount(n), gasConstant);
+  const items = {
+    p: {
+      symbolic: fraction(variableProducts('n', 'R', 'T'), variable('V')),
+      detail: fraction(product(nR, temperature(state)), volume(state)),
+      result: pressure(state),
+    },
+    v: {
+      symbolic: fraction(variableProducts('n', 'R', 'T'), variable('p')),
+      detail: fraction(product(nR, temperature(state)), pressure(state)),
+      result: volume(state),
+    },
+    t: {
+      symbolic: fraction(variableProducts('p', 'V'), variableProducts('n', 'R')),
+      detail: fraction(product(pressure(state), volume(state)), nR),
+      result: temperature(state),
+    },
+  };
+  const entry = items[state.derived];
+  const symbol = variable(state.derived === 'p' ? 'p' : state.derived.toUpperCase());
+  return calculation({
+    label: `Состояние ${state.number}`,
+    symbolic: equation(symbol, entry.symbolic),
+    detail: terms('', [entry.detail]),
+    result: entry.result,
+  });
 }

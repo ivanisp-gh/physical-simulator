@@ -170,7 +170,7 @@ function renderEnergy(cv) {
   $('route-formulas').innerHTML = route ? transitionFormulas(route, numberOfMoles, cv) : '';
   $('state-formulas').hidden = !route;
   $('state-formula-values').innerHTML = route?.nodes.map(state =>
-    `<p><strong>Состояние ${state.number}.</strong> ${stateFormula(state, numberOfMoles)}</p>`).join('') ?? '';
+    stateFormula(state, numberOfMoles)).join('') ?? '';
 }
 
 function renderGraphState() {

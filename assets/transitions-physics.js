@@ -92,11 +92,19 @@ export function makeRoute(states, start, end, direct, n, cv) {
 const decimalFormatter = new Intl.NumberFormat('ru', { maximumFractionDigits: 2 });
 const exponentGlyphs = '⁰¹²³⁴⁵⁶⁷⁸⁹';
 
-export function scientific(value) {
-  if (value === null || !Number.isFinite(value)) return '—';
-  if (value === 0) return '0';
-  if (Math.abs(value) >= 1 && Math.abs(value) < 1000) return decimalFormatter.format(value);
+export function scientificParts(value) {
+  if (value === null || !Number.isFinite(value)) return null;
+  if (value === 0 || (Math.abs(value) >= 1 && Math.abs(value) < 1000)) {
+    return { coefficient: decimalFormatter.format(value === 0 ? 0 : value), power: null };
+  }
   const [mantissa, exponent] = value.toExponential(2).split('e');
-  const power = String(Number(exponent)).replace('-', '⁻').replace(/[0-9]/g, digit => exponentGlyphs[Number(digit)]);
-  return `${decimalFormatter.format(Number(mantissa))} × 10${power}`;
+  return { coefficient: decimalFormatter.format(Number(mantissa)), power: Number(exponent) };
+}
+
+export function scientific(value) {
+  const parts = scientificParts(value);
+  if (!parts) return '—';
+  if (parts.power === null) return parts.coefficient;
+  const power = String(parts.power).replace('-', '⁻').replace(/[0-9]/g, digit => exponentGlyphs[Number(digit)]);
+  return `${parts.coefficient} × 10${power}`;
 }
