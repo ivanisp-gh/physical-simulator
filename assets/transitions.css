@@ -72,6 +72,47 @@
 }
 .formula-units dt { color: var(--accent); font: 650 .85rem var(--mono); }
 .formula-units dd { color: #e6ebf4; font-size: .82rem; }
+.formula-theory {
+  margin-top: 16px;
+  padding: clamp(12px, 2vw, 18px);
+  border: 1px solid #3b5068;
+  border-radius: 11px 11px 3px 11px;
+  background: #101b2c;
+}
+.formula-theory summary {
+  cursor: pointer;
+  color: #edf4ff;
+  font-size: clamp(17px, 2vw, 21px);
+  font-weight: 720;
+}
+.formula-theory summary::marker { color: var(--accent); }
+.theory-columns, .theory-rules { display: grid; gap: 9px; margin-top: 12px; }
+.theory-columns { grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); }
+.theory-columns section {
+  padding: 11px 12px;
+  border: 1px solid #2e4056;
+  border-radius: 7px;
+  background: #132135;
+}
+.theory-columns h3 { margin-bottom: 8px; color: #e5eeff; font-size: .96rem; }
+.theory-symbols { display: grid; gap: 6px; }
+.theory-symbols > div { display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: 5px; }
+.theory-symbols dt { color: var(--accent); font: 690 1rem var(--mono); }
+.theory-symbols dd, .theory-rule p, .theory-notation { color: var(--muted); font-size: .86rem; line-height: 1.45; }
+.theory-rules { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.theory-rule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 14px;
+  padding: 9px 11px;
+  border-left: 2px solid #8e6e4a;
+  background: #1b2533;
+}
+.theory-rule math { color: #ffdaaa; font-family: math, "Cambria Math", serif; font-size: 1.3rem; }
+.theory-rule p { flex: 1 1 185px; }
+.theory-notation { margin-top: 10px; }
+.theory-notation b { color: #e5eeff; }
 #route-formulas { display: grid; gap: 17px; margin-top: 16px; }
 .formula-card, .state-formulas {
   min-width: 0;
